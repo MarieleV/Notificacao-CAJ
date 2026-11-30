@@ -198,7 +198,7 @@ Desenha os arquivos do zero, sem templates do Word. Há dois tipos de documento.
 4. Quadro do destinatário.
 5. **Aviso de Recebimento (AR)** com tentativas, nome legível, documento e data de recebimento.
 
-Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF o desenho usa coordenadas absolutas (PA-20).
+Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF, o objetivo é que o documento e o AR caibam numa folha só: o texto das infrações começa em 9 pt e, se não couber, a fonte é reduzida até 7,5 pt (o `buildInfracaoPdf` monta rascunhos descartáveis e fica com a maior fonte que cabe). Se nem assim couber, o quadro principal continua na página seguinte, com borda em cada página, e os quadros de Defesa e Canais, do Destinatário e do AR nunca são cortados: se não couberem no resto da página, passam inteiros para a próxima (PA-20).
 
 **Regras de formatação do texto** (compartilhadas por Word e PDF):
 
@@ -683,7 +683,7 @@ O Vite define o alias `@` para `src`.
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em novembro/2026:** 20 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 19, 21, 22, 23 e 24) e 3 abertos. Dos abertos, 1 já foi resolvido em parte (PA-10; seção 17.5). Todos os que faltam dependem de decisão ou de teste: PA-10 (inciso do 20418) e testes de PA-18 e PA-20.
+**Situação em novembro/2026:** 21 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23 e 24) e 2 abertos. Dos abertos, 1 já foi resolvido em parte (PA-10; seção 17.5). Os que faltam dependem de decisão ou de teste: PA-10 (inciso do 20418) e teste do PA-18.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado)
 
@@ -696,7 +696,6 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
 | PA-18 | `aiService` | O prompt força o formato “fato gerador / dispositivo / penalidade”, mas os códigos 20013 e 20419 têm textos em outro formato (notificação cadastral) | Testar a saída desses códigos; usar prompt próprio |
-| PA-20 | `buildInfracaoPdf` | O PDF é desenhado por coordenadas absolutas; com texto longo (várias infrações) a quebra de página pode desalinhar bordas e o quadro do AR (*a confirmar*) | Testar com 4 ou 5 códigos; tratar quebra de página |
 
 ### 17.3. Prioridade baixa (manutenção)
 
@@ -722,6 +721,7 @@ Nenhum item aberto.
 | PA-15 | `throwApiError` (`http.ts`) repassa o `detail` da API nas funções de `api.ts` e `defesas.ts`; os alertas de download mostram a mensagem recebida |
 | PA-16 | O `vercel.json` declara `"includeFiles": ["public/**"]` no build do `@vercel/node`, e assim o `logo-docx-vale.jpg` entra no pacote da função. Confirmar após o próximo deploy que o logo aparece no Word e no PDF |
 | PA-19 | `animate-fadeIn` foi definida; o `index.html` usa `lang="pt-BR"`, tem título (“Sistema CAJ - Notificações e Multas”), descrição do sistema e ícone (o logo da CAJ); a barra lateral e o login falam em notificações “Extrajudiciais”; a página 404 continua dentro do `Layout`, mas ocupa só a área de conteúdo (`min-h-full` no lugar de `min-h-screen`); o título de cada tela passou a ser igual ao rótulo do menu; e o tema escuro sem uso (`.dark` e `@custom-variant dark`) foi removido do `theme.css` |
+| PA-20 | Confirmado e corrigido no `buildInfracaoPdf`. Com 4 ou 5 códigos curtos o PDF saía certo, mas a partir de cerca de 2.800 caracteres de texto (por exemplo, 5 códigos com padronização) as bordas e o AR eram desenhados fora da página e o arquivo ficava com 3 a 16 páginas desalinhadas. Agora a fonte do texto das infrações é reduzida de 9 até 7,5 pt para tudo caber numa folha; se não couber, o quadro principal continua na página seguinte, com borda em cada página, e o Destinatário e o AR passam inteiros para a próxima página, sem corte (seção 5.4). Testado com 0, 1, 4, 5, 6, 8, 12 e 20 códigos |
 | PA-21 | README reescrito conforme o código: 5 módulos mais a gestão de usuários; login, banco e variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` e `ENCRYPTION_KEY`; `npm run criar-admin`; `VITE_API_URL`; calculadora de dias úteis só em Retorno de Defesa e Ouvidoria; sem Date-fns, Axios e `GEMINI_API_KEY` (a chave do Gemini é de cada usuário, cadastrada no sistema) |
 | PA-22 | O `funcionarioSelecionado` fixo em `null` foi removido do Redator; o `useSessionStorage` passou a reler o valor quando a chave muda, sem gravar o valor antigo na chave nova; e o `kvStorage` abre uma única conexão com o IndexedDB e a reaproveita, abrindo outra só se ela for fechada ou falhar |
 | PA-23 | Não era erro: a CAJ confirmou que o parecer é gerado no dia da decisão, então o prazo de 60 dias úteis contado a partir de hoje (`get60BusinessDaysFromToday`) é o mesmo que “a contar da data desta decisão”, como dizem os textos. Código e textos ficam como estão |

@@ -361,181 +361,256 @@ const buildInfracaoWord = async (dados) => {
   return await Packer.toBuffer(doc);
 };
 
+// Tamanhos de fonte tentados no texto das infrações, do normal ao mínimo, para que o
+// Auto de Infração e o AR caibam numa folha só. Se nem o menor couber, o quadro
+// continua na página seguinte (PA-20).
+const TAMANHOS_FONTE_INFRACAO = [9, 8.5, 8, 7.5];
+
+const TEXTO_DEFESA_INFRACAO = "Fica assegurado ao notificado o direito ao contraditório e à ampla defesa, podendo apresentar defesa ou impugnação, pessoalmente ou por intermédio de procurador legalmente constituído, por meio de um dos canais de atendimento desta prestadora, no prazo de 15 (quinze) dias úteis, contados da data de recebimento desta notificação. Decorrido o prazo sem a apresentação de defesa, ou sendo esta indeferida após análise administrativa, serão adotadas as medidas cabíveis e aplicadas as penalidades previstas na legislação e regulamentação vigentes.";
+
+const CANAIS_ATENDIMENTO = [
+  "Comasa: Rua Albano Schmidt, 4932 - Comasa (Subprefeitura Leste), das 8h às 12h, de segunda a sexta-feira.",
+  "Pirabeiraba: Rua Joinville, 13.500 (Subprefeitura Pirabeiraba), das 7h30 às 12h e das 13h às 15h30, somente às segundas e terças-feiras.",
+  "WhatsApp: (47) 99771-8115 - Call Center: 115 ou 0800 723 0300 - E-mail: atendimento@aguasdejoinville.com.br",
+];
+const CANAL_CENTRO = "Centro: Rua Tijucas, 213 - Centro, das 8h às 16h, de segunda a sexta-feira.";
+
+// bufferPages permite voltar às páginas anteriores para fechar a borda do quadro.
+const novoDocumentoInfracao = () => new PDFDocument({ margin: 35, size: "A4", bufferPages: true });
+
+// Desenha o Auto de Infração em `doc` e devolve o número de páginas usadas.
+const desenharAutoInfracao = (doc, dados, fonteInfracao, dataStr, horaStr) => {
+  const {
+    texto_final, autoInfracao, matricula, nomeCliente, logradouro,
+    localizacao, cep, bairro, categoriaTarifa, numeroHidrometro
+  } = dados;
+
+  const numAutoInfracao = autoInfracao || "{AUTO_INFRACAO}";
+  const mat = matricula || "{MATRICULA}";
+  const cliente = nomeCliente || "{NOME_CLIENTE_MORADOR}";
+  const endLogradouro = logradouro || "{ENDERECO_LOGRADOURO}";
+  const loc = localizacao || "{LOCALIZACAO}";
+
+  const fimDaPagina = () => doc.page.height - doc.page.margins.bottom;
+  const paginaAtual = () => doc.bufferedPageRange().start + doc.bufferedPageRange().count - 1;
+  const linhaHorizontal = (y) => doc.moveTo(35, y).lineTo(560, y).stroke();
+
+  // --- 1. CABEÇALHO ---
+  const logoPath = getLogoPath();
+  if (fs.existsSync(logoPath)) {
+    doc.image(logoPath, 35, 30, { width: 65 });
+  }
+
+  doc.font("Helvetica-Bold").fontSize(9).text("COMPANHIA ÁGUAS DE JOINVILLE", 120, 35);
+  doc.font("Helvetica").fontSize(8).text("Rua TIJUCAS, 213", 120, 47);
+  doc.font("Helvetica-Bold").text("AUTO DE INFRAÇÃO - CFC", 120, 59);
+
+  doc.font("Helvetica").text(`Data:   ${dataStr}`, 470, 35);
+  doc.text(`Hora:   ${horaStr}`, 470, 47);
+
+  // --- 2. TÍTULO ---
+  doc.moveDown(3);
+  const titleStr = `Auto de Infração nº ${numAutoInfracao}`;
+  doc.font("Helvetica-Bold").fontSize(11);
+  const titleWidth = doc.widthOfString(titleStr);
+  const titleX = 35 + (525 - titleWidth) / 2;
+  doc.text(titleStr, titleX, doc.y, { underline: true });
+
+  doc.moveDown(1.5);
+
+  // --- 3. TABELA PRINCIPAL ---
+  const b1Y = doc.y;
+  const rowH = 16;
+  const pad = 4.5;
+  const dynamicPad = 8;
+
+  const col2X = 200;
+  const col3X = 370;
+
+  doc.font("Helvetica-Bold").fontSize(8.5).text("Matricula: ", 40, b1Y + pad, { continued: true }).font("Helvetica").text(mat);
+  doc.font("Helvetica-Bold").text("Categoria: ", col2X + 5, b1Y + pad, { continued: true }).font("Helvetica").text(categoriaTarifa || "-");
+  doc.font("Helvetica-Bold").text("Nº HD: ", col3X + 5, b1Y + pad, { continued: true }).font("Helvetica").text(numeroHidrometro || "-");
+  linhaHorizontal(b1Y + rowH);
+
+  doc.font("Helvetica-Bold").text("Cliente: ", 40, b1Y + rowH + pad, { continued: true }).font("Helvetica").text(cliente);
+  linhaHorizontal(b1Y + rowH * 2);
+
+  doc.font("Helvetica-Bold").text("Endereço: ", 40, b1Y + rowH * 2 + pad, { continued: true }).font("Helvetica").text(endLogradouro);
+  doc.font("Helvetica-Bold").text("Bairro: ", col3X + 5, b1Y + rowH * 2 + pad, { continued: true }).font("Helvetica").text(bairro || "-");
+  linhaHorizontal(b1Y + rowH * 3);
+
+  doc.font("Helvetica-Bold").text("Localização: ", 40, b1Y + rowH * 3 + pad, { continued: true }).font("Helvetica").text(`${loc} - CEP: ${cep || "-"}`);
+  linhaHorizontal(b1Y + rowH * 4);
+
+  // Divisões verticais das primeiras linhas, desenhadas ainda na primeira página.
+  doc.moveTo(col2X, b1Y).lineTo(col2X, b1Y + rowH).stroke();
+  doc.moveTo(col3X, b1Y).lineTo(col3X, b1Y + rowH).stroke();
+  doc.moveTo(col3X, b1Y + rowH * 2).lineTo(col3X, b1Y + rowH * 3).stroke();
+
+  // O quadro pode passar para outras páginas; cada página guarda seu trecho para receber a borda no fim.
+  const trechosDoQuadro = [{ pagina: paginaAtual(), topo: b1Y }];
+  const aoMudarDePagina = () => trechosDoQuadro.push({ pagina: paginaAtual(), topo: doc.page.margins.top - 6 });
+  doc.on("pageAdded", aoMudarDePagina);
+
+  const yRowIA = b1Y + rowH * 4;
+
+  // Suporte para **negrito** inline na descrição da infração em PDF
+  const textParts = texto_final.split(/\*\*(.*?)\*\*/g);
+  const validTextParts = textParts.map((part, index) => ({
+    text: part,
+    bold: index % 2 !== 0
+  })).filter(p => p.text !== "");
+
+  if (validTextParts.length === 0) {
+    doc.font("Helvetica").fontSize(fonteInfracao).text(" ", 40, yRowIA + dynamicPad, { align: "justify", width: 515, lineGap: 2 });
+  } else {
+    validTextParts.forEach((partObj, idx) => {
+      doc.font(partObj.bold ? "Helvetica-Bold" : "Helvetica").fontSize(fonteInfracao);
+      const isLast = idx === validTextParts.length - 1;
+      const options = { align: "justify", width: 515, lineGap: 2, continued: !isLast };
+
+      // Apenas o primeiro item precisa das coordenadas iniciais absolutas X e Y.
+      // Os próximos usam 'continued: true' e acompanham a fluidez do texto.
+      if (idx === 0) {
+        doc.text(partObj.text, 40, yRowIA + dynamicPad, options);
+      } else {
+        doc.text(partObj.text, options);
+      }
+    });
+  }
+
+  // Abre o próximo bloco do quadro. Se ele não couber no resto da página, vai inteiro
+  // para a seguinte (a borda fecha a página anterior); senão, traça a linha divisória.
+  const abrirBloco = (altura) => {
+    const linhaY = doc.y + dynamicPad;
+    if (linhaY + dynamicPad + altura > fimDaPagina()) {
+      doc.addPage();
+      return doc.y + 2;
+    }
+    linhaHorizontal(linhaY);
+    return linhaY + dynamicPad;
+  };
+
+  doc.font("Helvetica").fontSize(8.5);
+  const alturaDefesa = doc.heightOfString(`Defesa: ${TEXTO_DEFESA_INFRACAO}`, { width: 505, lineGap: 1.5 }) + 2;
+  const yDefesa = abrirBloco(alturaDefesa);
+  doc.font("Helvetica-Bold").fontSize(8.5).text("Defesa: ", 40, yDefesa, { continued: true })
+     .font("Helvetica").text(TEXTO_DEFESA_INFRACAO, { align: "justify", width: 505, lineGap: 1.5 });
+
+  doc.font("Helvetica").fontSize(8.5);
+  const alturaCanais = [`Canais de atendimento: ${CANAL_CENTRO}`, ...CANAIS_ATENDIMENTO]
+    .reduce((total, linha) => total + doc.heightOfString(linha, { width: 520 }), 2);
+  const yCanais = abrirBloco(alturaCanais);
+  doc.font("Helvetica-Bold").text("Canais de atendimento: ", 40, yCanais, { continued: true })
+     .font("Helvetica").text(CANAL_CENTRO);
+  CANAIS_ATENDIMENTO.forEach((linha) => doc.text(linha, 40, doc.y));
+  const fimDoQuadro = doc.y + dynamicPad;
+
+  doc.removeListener("pageAdded", aoMudarDePagina);
+
+  // Borda do quadro: um retângulo por página, do topo do trecho até o fim da página
+  // (ou até o fim do quadro, na última).
+  const ultimaPagina = paginaAtual();
+  const yAtual = doc.y;
+  trechosDoQuadro.forEach((trecho, i) => {
+    const base = i === trechosDoQuadro.length - 1 ? fimDoQuadro : fimDaPagina() + 4;
+    doc.switchToPage(trecho.pagina);
+    doc.rect(35, trecho.topo, 525, base - trecho.topo).stroke();
+  });
+  doc.switchToPage(ultimaPagina);
+  doc.y = yAtual;
+
+  // Os blocos abaixo têm altura fixa e não podem ser cortados: se não couberem, vão para a próxima página.
+  const manterJunto = (altura) => {
+    if (doc.y + altura > fimDaPagina()) doc.addPage();
+  };
+
+  doc.y = fimDoQuadro + 15;
+
+  // --- 4. DESTINATÁRIO (Tabela Estruturada) ---
+  manterJunto(rowH * 3);
+  const b6Y = doc.y;
+  const meioX = 298;
+
+  doc.font("Helvetica-Bold").text("Destinatário: ", 40, b6Y + 4, { continued: true }).font("Helvetica").text(`${cliente}.`);
+  linhaHorizontal(b6Y + rowH);
+
+  doc.font("Helvetica-Bold").text("Endereço: ", 40, b6Y + rowH + 4, { continued: true }).font("Helvetica").text(`${endLogradouro}`);
+  doc.font("Helvetica-Bold").text("Localização: ", meioX + 5, b6Y + rowH + 4, { continued: true }).font("Helvetica").text(`${loc}.`);
+  linhaHorizontal(b6Y + rowH * 2);
+
+  doc.font("Helvetica-Bold").text("Auto de infração: ", 40, b6Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(`${numAutoInfracao}`);
+  doc.font("Helvetica-Bold").text("Matricula: ", meioX + 5, b6Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(mat);
+
+  doc.moveTo(meioX, b6Y + rowH).lineTo(meioX, b6Y + rowH * 3).stroke();
+  doc.rect(35, b6Y, 525, rowH * 3).stroke();
+
+  doc.y = b6Y + (rowH * 3) + 15;
+
+  // --- 5. AVISO DE RECEBIMENTO (Tabela Estruturada) ---
+  const tallH = 26;
+  const totalARHeight = (rowH * 5) + (tallH * 2);
+  manterJunto(totalARHeight);
+  const b7Y = doc.y;
+
+  doc.font("Helvetica-Bold").fontSize(10).text("AVISO DE RECEBIMENTO - AR", 35, b7Y + 4, { align: "center", width: 525 });
+  linhaHorizontal(b7Y + rowH);
+
+  doc.fontSize(8.5);
+  doc.font("Helvetica-Bold").text("AUTO DE INFRAÇÃO: ", 40, b7Y + rowH + 4, { continued: true }).font("Helvetica").text(`${numAutoInfracao}.`);
+  doc.font("Helvetica-Bold").text("MATRICULA: ", meioX + 5, b7Y + rowH + 4, { continued: true }).font("Helvetica").text(`${mat}.`);
+  linhaHorizontal(b7Y + rowH * 2);
+
+  doc.font("Helvetica-Bold").text("NOME: ", 40, b7Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(`${cliente}.`);
+  linhaHorizontal(b7Y + rowH * 3);
+
+  doc.font("Helvetica-Bold").text("ENDEREÇO: ", 40, b7Y + rowH * 3 + 4, { continued: true }).font("Helvetica").text(`${endLogradouro}.`);
+  doc.font("Helvetica-Bold").text("LOCALIZAÇÃO: ", meioX + 5, b7Y + rowH * 3 + 4, { continued: true }).font("Helvetica").text(`${loc}.`);
+  linhaHorizontal(b7Y + rowH * 4);
+
+  doc.font("Helvetica-Bold").text("TENTATIVAS: ", 40, b7Y + rowH * 4 + 4, { continued: true })
+     .font("Helvetica").text("1ª ___ / ___ / _______.   -   2ª ___ / ___ / _______.   -   3ª ___ / ___ / _______.");
+  linhaHorizontal(b7Y + rowH * 5);
+
+  doc.font("Helvetica-Bold").text("NOME LEGÍVEL DO RECEBEDOR:", 40, b7Y + rowH * 5 + 4);
+  linhaHorizontal(b7Y + rowH * 5 + tallH);
+
+  doc.text("DOCUMENTO:", 40, b7Y + rowH * 5 + tallH + 4);
+  doc.text("DATA DE RECEBIMENTO:", meioX + 5, b7Y + rowH * 5 + tallH + 4);
+
+  doc.moveTo(meioX, b7Y + rowH).lineTo(meioX, b7Y + rowH * 2).stroke();
+  doc.moveTo(meioX, b7Y + rowH * 3).lineTo(meioX, b7Y + rowH * 4).stroke();
+  doc.moveTo(meioX, b7Y + rowH * 5 + tallH).lineTo(meioX, b7Y + totalARHeight).stroke();
+
+  doc.rect(35, b7Y, 525, totalARHeight).stroke();
+
+  return doc.bufferedPageRange().count;
+};
+
 const buildInfracaoPdf = (dados) => {
   return new Promise((resolve, reject) => {
-    const { 
-      texto_final, autoInfracao, matricula, nomeCliente, logradouro, 
-      localizacao, cep, bairro, categoriaTarifa, numeroHidrometro 
-    } = dados;
-    
-    const numAutoInfracao = autoInfracao || "{AUTO_INFRACAO}";
-    const mat = matricula || "{MATRICULA}";
-    const cliente = nomeCliente || "{NOME_CLIENTE_MORADOR}";
-    const endLogradouro = logradouro || "{ENDERECO_LOGRADOURO}";
-    const loc = localizacao || "{LOCALIZACAO}";
-
     const { dataStr, horaStr } = getCurrentTimeStrings();
 
-    const doc = new PDFDocument({ margin: 35, size: "A4" });
+    // Rascunhos descartáveis: fica com a maior fonte em que tudo cabe numa página.
+    let fonteInfracao = TAMANHOS_FONTE_INFRACAO[TAMANHOS_FONTE_INFRACAO.length - 1];
+    for (const tamanho of TAMANHOS_FONTE_INFRACAO) {
+      const rascunho = novoDocumentoInfracao();
+      const paginas = desenharAutoInfracao(rascunho, dados, tamanho, dataStr, horaStr);
+      rascunho.end();
+      if (paginas === 1) {
+        fonteInfracao = tamanho;
+        break;
+      }
+    }
+
+    const doc = novoDocumentoInfracao();
     const buffers = [];
-    
+
     doc.on('data', buffers.push.bind(buffers));
     doc.on('end', () => resolve(Buffer.concat(buffers)));
     doc.on('error', reject);
 
-    // --- 1. CABEÇALHO ---
-    const logoPath = getLogoPath();
-    if (fs.existsSync(logoPath)) {
-      doc.image(logoPath, 35, 30, { width: 65 });
-    }
-
-    doc.font("Helvetica-Bold").fontSize(9).text("COMPANHIA ÁGUAS DE JOINVILLE", 120, 35);
-    doc.font("Helvetica").fontSize(8).text("Rua TIJUCAS, 213", 120, 47);
-    doc.font("Helvetica-Bold").text("AUTO DE INFRAÇÃO - CFC", 120, 59);
-
-    doc.font("Helvetica").text(`Data:   ${dataStr}`, 470, 35);
-    doc.text(`Hora:   ${horaStr}`, 470, 47);
-
-    // --- 2. TÍTULO ---
-    doc.moveDown(3);
-    const titleStr = `Auto de Infração nº ${numAutoInfracao}`;
-    doc.font("Helvetica-Bold").fontSize(11);
-    const titleWidth = doc.widthOfString(titleStr);
-    const titleX = 35 + (525 - titleWidth) / 2;
-    doc.text(titleStr, titleX, doc.y, { underline: true });
-    
-    doc.moveDown(1.5);
-
-    // --- 3. TABELA PRINCIPAL ---
-    let b1Y = doc.y;
-    let rowH = 16;
-    let pad = 4.5;
-    let dynamicPad = 8;
-    
-    let col2X = 200;
-    let col3X = 370;
-
-    doc.font("Helvetica-Bold").fontSize(8.5).text("Matricula: ", 40, b1Y + pad, { continued: true }).font("Helvetica").text(mat);
-    doc.font("Helvetica-Bold").text("Categoria: ", col2X + 5, b1Y + pad, { continued: true }).font("Helvetica").text(categoriaTarifa || "-");
-    doc.font("Helvetica-Bold").text("Nº HD: ", col3X + 5, b1Y + pad, { continued: true }).font("Helvetica").text(numeroHidrometro || "-");
-    doc.moveTo(35, b1Y + rowH).lineTo(560, b1Y + rowH).stroke(); 
-    
-    doc.font("Helvetica-Bold").text("Cliente: ", 40, b1Y + rowH + pad, { continued: true }).font("Helvetica").text(cliente);
-    doc.moveTo(35, b1Y + rowH * 2).lineTo(560, b1Y + rowH * 2).stroke();
-    
-    doc.font("Helvetica-Bold").text("Endereço: ", 40, b1Y + rowH * 2 + pad, { continued: true }).font("Helvetica").text(endLogradouro);
-    doc.font("Helvetica-Bold").text("Bairro: ", col3X + 5, b1Y + rowH * 2 + pad, { continued: true }).font("Helvetica").text(bairro || "-");
-    doc.moveTo(35, b1Y + rowH * 3).lineTo(560, b1Y + rowH * 3).stroke();
-    
-    doc.font("Helvetica-Bold").text("Localização: ", 40, b1Y + rowH * 3 + pad, { continued: true }).font("Helvetica").text(`${loc} - CEP: ${cep || "-"}`);
-    doc.moveTo(35, b1Y + rowH * 4).lineTo(560, b1Y + rowH * 4).stroke();
-
-    let yRowIA = b1Y + rowH * 4;
-    
-    // Suporte para **negrito** inline na descrição da infração em PDF
-    const textParts = texto_final.split(/\*\*(.*?)\*\*/g);
-    const validTextParts = textParts.map((part, index) => ({
-      text: part,
-      bold: index % 2 !== 0
-    })).filter(p => p.text !== "");
-
-    if (validTextParts.length === 0) {
-       doc.font("Helvetica").fontSize(9).text(" ", 40, yRowIA + dynamicPad, { align: "justify", width: 515, lineGap: 2 });
-    } else {
-       validTextParts.forEach((partObj, idx) => {
-         doc.font(partObj.bold ? "Helvetica-Bold" : "Helvetica").fontSize(9);
-         const isLast = idx === validTextParts.length - 1;
-         const options = { align: "justify", width: 515, lineGap: 2, continued: !isLast };
-         
-         // Apenas o primeiro item precisa das coordenadas iniciais absolutas X e Y.
-         // Os próximos usam 'continued: true' e acompanham a fluidez do texto.
-         if (idx === 0) {
-           doc.text(partObj.text, 40, yRowIA + dynamicPad, options);
-         } else {
-           doc.text(partObj.text, options);
-         }
-       });
-    }
-
-    let endRowIA = doc.y + dynamicPad;
-    doc.moveTo(35, endRowIA).lineTo(560, endRowIA).stroke(); 
-
-    doc.font("Helvetica-Bold").fontSize(8.5).text("Defesa: ", 40, endRowIA + dynamicPad, { continued: true })
-       .font("Helvetica").text("Fica assegurado ao notificado o direito ao contraditório e à ampla defesa, podendo apresentar defesa ou impugnação, pessoalmente ou por intermédio de procurador legalmente constituído, por meio de um dos canais de atendimento desta prestadora, no prazo de 15 (quinze) dias úteis, contados da data de recebimento desta notificação. Decorrido o prazo sem a apresentação de defesa, ou sendo esta indeferida após análise administrativa, serão adotadas as medidas cabíveis e aplicadas as penalidades previstas na legislação e regulamentação vigentes.", { align: "justify", width: 505, lineGap: 1.5 });
-    
-    let endRowDefesa = doc.y + dynamicPad;
-    doc.moveTo(35, endRowDefesa).lineTo(560, endRowDefesa).stroke();
-
-    doc.font("Helvetica-Bold").text("Canais de atendimento: ", 40, endRowDefesa + dynamicPad, { continued: true })
-       .font("Helvetica").text("Centro: Rua Tijucas, 213 - Centro, das 8h às 16h, de segunda a sexta-feira.");
-    doc.text("Comasa: Rua Albano Schmidt, 4932 - Comasa (Subprefeitura Leste), das 8h às 12h, de segunda a sexta-feira.", 40, doc.y);
-    doc.text("Pirabeiraba: Rua Joinville, 13.500 (Subprefeitura Pirabeiraba), das 7h30 às 12h e das 13h às 15h30, somente às segundas e terças-feiras.", 40, doc.y);
-    doc.text("WhatsApp: (47) 99771-8115 - Call Center: 115 ou 0800 723 0300 - E-mail: atendimento@aguasdejoinville.com.br", 40, doc.y);
-    let endRowCanais = doc.y + dynamicPad;
-
-    doc.rect(35, b1Y, 525, endRowCanais - b1Y).stroke();
-
-    doc.moveTo(col2X, b1Y).lineTo(col2X, b1Y + rowH).stroke(); 
-    doc.moveTo(col3X, b1Y).lineTo(col3X, b1Y + rowH).stroke(); 
-    doc.moveTo(col3X, b1Y + rowH * 2).lineTo(col3X, b1Y + rowH * 3).stroke(); 
-
-    doc.y = endRowCanais + 15;
-
-    // --- 4. DESTINATÁRIO (Tabela Estruturada) ---
-    let b6Y = doc.y;
-    let meioX = 298; 
-    
-    doc.font("Helvetica-Bold").text("Destinatário: ", 40, b6Y + 4, { continued: true }).font("Helvetica").text(`${cliente}.`);
-    doc.moveTo(35, b6Y + rowH).lineTo(560, b6Y + rowH).stroke(); 
-    
-    doc.font("Helvetica-Bold").text("Endereço: ", 40, b6Y + rowH + 4, { continued: true }).font("Helvetica").text(`${endLogradouro}`);
-    doc.font("Helvetica-Bold").text("Localização: ", meioX + 5, b6Y + rowH + 4, { continued: true }).font("Helvetica").text(`${loc}.`);
-    doc.moveTo(35, b6Y + rowH * 2).lineTo(560, b6Y + rowH * 2).stroke();
-    
-    doc.font("Helvetica-Bold").text("Auto de infração: ", 40, b6Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(`${numAutoInfracao}`);
-    doc.font("Helvetica-Bold").text("Matricula: ", meioX + 5, b6Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(mat);
-    
-    doc.moveTo(meioX, b6Y + rowH).lineTo(meioX, b6Y + rowH * 3).stroke();
-    doc.rect(35, b6Y, 525, rowH * 3).stroke();
-    
-    doc.y = b6Y + (rowH * 3) + 15;
-
-    // --- 5. AVISO DE RECEBIMENTO (Tabela Estruturada) ---
-    let b7Y = doc.y;
-    
-    doc.font("Helvetica-Bold").fontSize(10).text("AVISO DE RECEBIMENTO - AR", 35, b7Y + 4, { align: "center", width: 525 });
-    doc.moveTo(35, b7Y + rowH).lineTo(560, b7Y + rowH).stroke(); 
-    
-    doc.fontSize(8.5);
-    doc.font("Helvetica-Bold").text("AUTO DE INFRAÇÃO: ", 40, b7Y + rowH + 4, { continued: true }).font("Helvetica").text(`${numAutoInfracao}.`);
-    doc.font("Helvetica-Bold").text("MATRICULA: ", meioX + 5, b7Y + rowH + 4, { continued: true }).font("Helvetica").text(`${mat}.`);
-    doc.moveTo(35, b7Y + rowH * 2).lineTo(560, b7Y + rowH * 2).stroke(); 
-    
-    doc.font("Helvetica-Bold").text("NOME: ", 40, b7Y + rowH * 2 + 4, { continued: true }).font("Helvetica").text(`${cliente}.`);
-    doc.moveTo(35, b7Y + rowH * 3).lineTo(560, b7Y + rowH * 3).stroke(); 
-    
-    doc.font("Helvetica-Bold").text("ENDEREÇO: ", 40, b7Y + rowH * 3 + 4, { continued: true }).font("Helvetica").text(`${endLogradouro}.`);
-    doc.font("Helvetica-Bold").text("LOCALIZAÇÃO: ", meioX + 5, b7Y + rowH * 3 + 4, { continued: true }).font("Helvetica").text(`${loc}.`);
-    doc.moveTo(35, b7Y + rowH * 4).lineTo(560, b7Y + rowH * 4).stroke(); 
-    
-    doc.font("Helvetica-Bold").text("TENTATIVAS: ", 40, b7Y + rowH * 4 + 4, { continued: true })
-       .font("Helvetica").text("1ª ___ / ___ / _______.   -   2ª ___ / ___ / _______.   -   3ª ___ / ___ / _______.");
-    doc.moveTo(35, b7Y + rowH * 5).lineTo(560, b7Y + rowH * 5).stroke(); 
-    
-    let tallH = 26;
-    doc.font("Helvetica-Bold").text("NOME LEGÍVEL DO RECEBEDOR:", 40, b7Y + rowH * 5 + 4);
-    doc.moveTo(35, b7Y + rowH * 5 + tallH).lineTo(560, b7Y + rowH * 5 + tallH).stroke(); 
-    
-    doc.text("DOCUMENTO:", 40, b7Y + rowH * 5 + tallH + 4);
-    doc.text("DATA DE RECEBIMENTO:", meioX + 5, b7Y + rowH * 5 + tallH + 4);
-    
-    let totalARHeight = (rowH * 5) + (tallH * 2);
-    doc.moveTo(meioX, b7Y + rowH).lineTo(meioX, b7Y + rowH * 2).stroke();
-    doc.moveTo(meioX, b7Y + rowH * 3).lineTo(meioX, b7Y + rowH * 4).stroke();
-    doc.moveTo(meioX, b7Y + rowH * 5 + tallH).lineTo(meioX, b7Y + totalARHeight).stroke();
-    
-    doc.rect(35, b7Y, 525, totalARHeight).stroke();
-
+    desenharAutoInfracao(doc, dados, fonteInfracao, dataStr, horaStr);
     doc.end();
   });
 };
