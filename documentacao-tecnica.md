@@ -166,7 +166,9 @@ Os controllers só validam a entrada e traduzem o resultado em resposta HTTP. Er
 
 ### 5.3. Serviço de IA (`aiService.js`)
 
-Usa o modelo definido em `GEMINI_MODEL` (padrão **gemini-3.8-flash**; o `gemini-2.5-flash` deixou de aceitar chaves novas em novembro/2026) com a chave do **próprio usuário logado**. O `aiController` lê a chave cifrada do banco (`userService.getGeminiKey`) e a decifra só no servidor; o navegador não envia a chave na geração. Sem chave cadastrada, a geração responde 400 com “Cadastre sua chave do Gemini em “Minha chave do Gemini”, no rodapé da barra lateral.”. O caso só com o código 20012, que não usa IA, funciona mesmo sem a chave.
+Usa o modelo definido em `GEMINI_MODEL` (padrão **gemini-3.8-flash**; o `gemini-2.5-flash` deixou de aceitar chaves novas em novembro/2026) com a chave do **próprio usuário logado**. O `aiController` lê a chave cifrada do banco (`userService.getGeminiKey`) e a decifra só no servidor; o navegador não envia a chave na geração. Sem chave cadastrada, a geração responde 400 com “Cadastre sua chave do Gemini em “Minha chave do Gemini”, no rodapé da barra lateral.”. Os casos que não usam IA funcionam mesmo sem a chave: só o código 20012 e só o código 20013.
+
+**Notificação para Atualização Cadastral (20013).** O modelo do 20013 é uma carta, sem fato gerador nem penalidade, e por isso nunca vai para a IA (`ehTextoLivre`). Sozinho, sai a carta exata do modelo, um parágrafo por linha, seguida de uma linha em branco e das linhas Data da constatação, Protocolo, Funcionário e Equipe. Junto com outros códigos, a IA consolida só as outras infrações, e a carta vem depois delas, inteira, separada por uma linha em branco (PA-18).
 
 O prompt instrui o modelo a agir como assistente jurídico e a **consolidar** as infrações selecionadas num formato obrigatório, sem saudações:
 
@@ -182,7 +184,7 @@ Quando há mais de uma infração, o modelo deve somar as informações nos camp
 1. o principal (`GEMINI_MODEL`, padrão `gemini-3.8-flash`): em 500 ou 503, espera 1,5 s e tenta mais uma vez; em 429 (cota esgotada), passa direto ao reserva;
 2. o reserva (`GEMINI_MODEL_RESERVA`, padrão `gemini-3.5-flash-lite`), com a mesma regra.
 
-Se todos falharem, a API responde 429 (“A cota gratuita da sua chave do Gemini acabou por hoje...”) ou 503 (“O Gemini está sobrecarregado no momento...”). Outros erros, como chave inválida ou modelo inexistente, são devolvidos na hora, sem repetir. Observação sobre os códigos 20013 e 20419, que têm formato diferente: PA-18.
+Se todos falharem, a API responde 429 (“A cota gratuita da sua chave do Gemini acabou por hoje...”) ou 503 (“O Gemini está sobrecarregado no momento...”). Outros erros, como chave inválida ou modelo inexistente, são devolvidos na hora, sem repetir.
 
 ### 5.4. Serviço de documentos (`documentService.js`)
 
@@ -683,7 +685,7 @@ O Vite define o alias `@` para `src`.
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em novembro/2026:** 21 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23 e 24) e 2 abertos. Dos abertos, 1 já foi resolvido em parte (PA-10; seção 17.5). Os que faltam dependem de decisão ou de teste: PA-10 (inciso do 20418) e teste do PA-18.
+**Situação em novembro/2026:** 22 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23 e 24) e 1 aberto, já resolvido em parte: o PA-10 (seção 17.5), que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado)
 
@@ -693,9 +695,7 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 
 ### 17.2. Prioridade média
 
-| ID | Onde | Problema | Sugestão |
-| --- | --- | --- | --- |
-| PA-18 | `aiService` | O prompt força o formato “fato gerador / dispositivo / penalidade”, mas os códigos 20013 e 20419 têm textos em outro formato (notificação cadastral) | Testar a saída desses códigos; usar prompt próprio |
+Nenhum item aberto.
 
 ### 17.3. Prioridade baixa (manutenção)
 
@@ -720,6 +720,7 @@ Nenhum item aberto.
 | PA-14 | API e dados sensíveis: a API exige login (JWT); o CORS aceita só as origens de `CORS_ORIGINS` (sem `*`); a chave do Gemini é de cada usuário, guardada cifrada no banco e nunca devolvida ao navegador; a lista de funcionários saiu do front-end e é entregue por `GET /api/funcionarios`, só a usuários logados |
 | PA-15 | `throwApiError` (`http.ts`) repassa o `detail` da API nas funções de `api.ts` e `defesas.ts`; os alertas de download mostram a mensagem recebida |
 | PA-16 | O `vercel.json` declara `"includeFiles": ["public/**"]` no build do `@vercel/node`, e assim o `logo-docx-vale.jpg` entra no pacote da função. Confirmar após o próximo deploy que o logo aparece no Word e no PDF |
+| PA-18 | O 20419 já seguia o formato padrão desde o PA-24 e não tinha problema. O 20013 é uma carta, e o prompt obrigava a IA a devolver só as 3 linhas do formato padrão, o que fazia a carta ser resumida ou reescrita e, às vezes, perder a data, o protocolo, o funcionário e a equipe. Agora o 20013 não passa pela IA: sozinho, sai a carta exata mais as linhas de identificação, sem precisar da chave do Gemini; junto com outros códigos, a carta vem inteira depois das infrações consolidadas pela IA (seção 5.3). Formato definido pela equipe em novembro/2026 |
 | PA-19 | `animate-fadeIn` foi definida; o `index.html` usa `lang="pt-BR"`, tem título (“Sistema CAJ - Notificações e Multas”), descrição do sistema e ícone (o logo da CAJ); a barra lateral e o login falam em notificações “Extrajudiciais”; a página 404 continua dentro do `Layout`, mas ocupa só a área de conteúdo (`min-h-full` no lugar de `min-h-screen`); o título de cada tela passou a ser igual ao rótulo do menu; e o tema escuro sem uso (`.dark` e `@custom-variant dark`) foi removido do `theme.css` |
 | PA-20 | Confirmado e corrigido no `buildInfracaoPdf`. Com 4 ou 5 códigos curtos o PDF saía certo, mas a partir de cerca de 2.800 caracteres de texto (por exemplo, 5 códigos com padronização) as bordas e o AR eram desenhados fora da página e o arquivo ficava com 3 a 16 páginas desalinhadas. Agora a fonte do texto das infrações é reduzida de 9 até 7,5 pt para tudo caber numa folha; se não couber, o quadro principal continua na página seguinte, com borda em cada página, e o Destinatário e o AR passam inteiros para a próxima página, sem corte (seção 5.4). Testado com 0, 1, 4, 5, 6, 8, 12 e 20 códigos |
 | PA-21 | README reescrito conforme o código: 5 módulos mais a gestão de usuários; login, banco e variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` e `ENCRYPTION_KEY`; `npm run criar-admin`; `VITE_API_URL`; calculadora de dias úteis só em Retorno de Defesa e Ouvidoria; sem Date-fns, Axios e `GEMINI_API_KEY` (a chave do Gemini é de cada usuário, cadastrada no sistema) |
