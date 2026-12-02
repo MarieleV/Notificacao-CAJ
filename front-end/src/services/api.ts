@@ -23,6 +23,8 @@ export interface ExportarDocumentoPayload {
   localizacao: string;
   categoriaTarifa: string;
   numeroHidrometro: string;
+  /** true quando a penalidade é “Multa + Padronização”: o Word/PDF ganha o quadro “Informações para padronização da ligação de água”. */
+  padronizacao: boolean;
 }
 
 // 1. Serviço para Gerar o Texto (IA)

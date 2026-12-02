@@ -61,6 +61,11 @@ export function useRedatorNotificacao() {
   
   const [selectedCodes, setSelectedCodes] = useSessionStorage<string[]>("redator_selectedCodes", []);
   const [penaltyVariant, setPenaltyVariant] = useSessionStorage<PenaltyVariant>("redator_penaltyVariant", "multa");
+  // Penalidade usada na última geração do texto. É ela que decide se o Word/PDF leva o quadro
+  // “Informações para padronização”, mesmo que a opção seja trocada depois de gerar.
+  // Vazio = texto gerado antes desta versão: vale a opção marcada na tela.
+  const [varianteGerada, setVarianteGerada] = useSessionStorage<PenaltyVariant | "">("redator_varianteGerada", "");
+  const comPadronizacao = (varianteGerada || penaltyVariant) === "multaCP";
 
   const [excelData, setExcelDataState] = useState<LinhaBaseCliente[]>(baseClienteCache);
   const [baseHydrated, setBaseHydrated] = useState<boolean>(baseClienteCache.length > 0);
@@ -385,6 +390,7 @@ export function useRedatorNotificacao() {
         equipe
       });
       setGeneratedText(data.texto_gerado);
+      setVarianteGerada(penaltyVariant);
       setStep("generated");
     } catch (error: any) {
       alert(`Falha ao gerar o documento. Erro: ${error.message}`);
@@ -414,7 +420,8 @@ export function useRedatorNotificacao() {
     if (!autoInfracao.trim()) return alert("Informe o Nº do Auto de Infração.");
     try {
       const blob = await exportarWordApi({
-        texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData
+        texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData,
+        padronizacao: comPadronizacao,
       });
       baixarArquivoBrowser(blob, `Notificacao_${matricula}.docx`);
       marcarComoProcessada();
@@ -427,7 +434,8 @@ export function useRedatorNotificacao() {
     if (!autoInfracao.trim()) return alert("Informe o Nº do Auto de Infração.");
     try {
       const blob = await exportarPdfApi({
-        texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData
+        texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData,
+        padronizacao: comPadronizacao,
       });
       baixarArquivoBrowser(blob, `Notificacao_${matricula}.pdf`);
       marcarComoProcessada();
@@ -440,6 +448,7 @@ export function useRedatorNotificacao() {
     if (!window.confirm("Deseja limpar o formulário? As planilhas continuarão carregadas.")) return;
     setStep("idle");
     setGeneratedText("");
+    setVarianteGerada("");
     setSelectedCodes([]);
     setPenaltyVariant("multa");
     setMatricula("");
