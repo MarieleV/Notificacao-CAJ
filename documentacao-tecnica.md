@@ -200,10 +200,11 @@ Desenha os arquivos do zero, sem templates do Word. Há dois tipos de documento.
 1. Cabeçalho com logo, “COMPANHIA ÁGUAS DE JOINVILLE”, “AUTO DE INFRAÇÃO - CFC” e data e hora de geração (fuso America/Sao\_Paulo).
 2. Quadro de dados do cliente: matrícula, categoria, nº do hidrômetro, cliente, endereço, bairro, localização e CEP.
 3. Texto da infração (o `texto_final` revisado), o parágrafo de **Defesa** (prazo de 15 dias úteis, contraditório e ampla defesa) e os **canais de atendimento** (textos fixos no código).
+   - Só quando a penalidade é **Multa + Padronização** (campo `padronizacao: true` no corpo da requisição): quadro **Informações para padronização da ligação de água**, com os passos a) a d) (solicitar o deslocamento do cavalete/ramal, adquirir a caixa padrão CAJ, instalar e pedir vistoria, deslocamento pela CAJ após a aprovação) e o aviso **Importante** de não deslocar o cavalete por conta própria. O texto fica nas constantes `PADRONIZACAO_TITULO` e `PADRONIZACAO_ITENS`, as mesmas no Word e no PDF. Com **Apenas Multa**, ou sem o campo, o documento sai sem esse quadro.
 4. Quadro do destinatário.
 5. **Aviso de Recebimento (AR)** com tentativas, nome legível, documento e data de recebimento.
 
-Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF, o objetivo é que o documento e o AR caibam numa folha só: o texto das infrações começa em 9 pt e, se não couber, a fonte é reduzida até 7,5 pt (o `buildInfracaoPdf` monta rascunhos descartáveis e fica com a maior fonte que cabe). Se nem assim couber, o quadro principal continua na página seguinte, com borda em cada página, e os quadros de Defesa e Canais, do Destinatário e do AR nunca são cortados: se não couberem no resto da página, passam inteiros para a próxima (PA-20).
+Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF, o objetivo é que o documento e o AR caibam numa folha só: o texto das infrações começa em 9 pt e, se não couber, a fonte é reduzida até 7,5 pt (o `buildInfracaoPdf` monta rascunhos descartáveis e fica com a maior fonte que cabe). Se nem assim couber, o quadro principal continua na página seguinte, com borda em cada página, e os quadros de Defesa e Canais, de padronização, do Destinatário e do AR nunca são cortados: se não couberem no resto da página, passam inteiros para a próxima (PA-20).
 
 **Regras de formatação do texto** (compartilhadas por Word e PDF):
 
@@ -387,7 +388,7 @@ Hook genérico que se comporta como `useState`, mas lê o valor inicial do `sess
 
 | Tela | Armazenamento | Conteúdo | Não persiste |
 | --- | --- | --- | --- |
-| Redator | `sessionStorage` (`redator_*`) | Etapa, texto gerado, códigos, variante, dados do formulário, lote de casos (`excelDataResp`) | Estados visuais (menus abertos, carregando) |
+| Redator | `sessionStorage` (`redator_*`) | Etapa, texto gerado, códigos, variante marcada e variante usada na última geração, dados do formulário, lote de casos (`excelDataResp`) | Estados visuais (menus abertos, carregando) |
 | Redator | IndexedDB (`baseCliente`) | Base de dados de clientes carregada da planilha | – |
 | Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, texto gerado, parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, origem, responsável, matrícula e dados do cliente) | Modo preview/edição |
 | Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência; filtro de matrícula (mesmos campos da Defesa) | Textos dos laudos |
@@ -516,7 +517,7 @@ Se o usuário ainda não cadastrou a chave do Gemini, um aviso no topo indica on
 1. **Seleção de Códigos de Infração.** Lista suspensa com busca por código, título ou categoria, seleção múltipla, etiquetas coloridas por categoria e botão **Confirmar Seleção**. Os códigos escolhidos aparecem como etiquetas removíveis. Um seletor alterna entre **Apenas Multa** e **Multa + Padronização**.
 2. **Dados da Notificação.** Dois cartões de carga: **Base de Dados do Cliente** (planilha para busca por matrícula) e **Análises Vencidas** (importa do Controle de Análises ou carrega uma planilha). Com um lote carregado, o operador escolhe o responsável e navega entre os casos dele (anterior e próximo, com contagem). Em seguida preenche: matrícula (botão **Buscar**, que preenche nome, endereço, bairro, CEP, localização, categoria e hidrômetro), data da constatação (máscara `DD/MM/AAAA`), protocolo, funcionário (lista pesquisavel, grava “Nome (Mat. N)”), equipe e, só para o código 20012, os meses sem acesso. O botão **Gerar** só libera com os campos obrigatórios preenchidos.
 3. **Revisão e Edição do Texto.** O texto aparece formatado (negrito e marcadores em destaque); clicar nele abre o modo de edição, e sair do campo volta à pré-visualização. Há botões para alternar o modo e **Copiar Texto**.
-4. **Exportação e Entrega.** Campo do nº do Auto de Infração e botões **PDF** e **Word**, desabilitados enquanto o número não for informado.
+4. **Exportação e Entrega.** Campo do nº do Auto de Infração e botões **PDF** e **Word**, desabilitados enquanto o número não for informado. Se o texto foi gerado com **Multa + Padronização**, o Word e o PDF levam o quadro **Informações para padronização da ligação de água** (seção 5.4); com **Apenas Multa**, não. Vale a penalidade usada **na hora de gerar** o texto (`redator_varianteGerada`, no `sessionStorage`), e não a marcada no momento do download, para que trocar a opção depois de gerar não produza um documento com o texto de uma penalidade e o quadro da outra. Para mudar a penalidade, gere o texto de novo.
 
 A tela é envolvida por um *error boundary* e usa um modal para avisos de upload e importação.
 

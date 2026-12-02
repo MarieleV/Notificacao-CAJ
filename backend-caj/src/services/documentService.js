@@ -157,10 +157,23 @@ const buildParecerPdf = (textoFinal) => {
   });
 };
 
+// Quadro “Informações para padronização da ligação de água”, que só entra no Auto de Infração
+// quando a penalidade escolhida no Redator é “Multa + Padronização” (dados.padronizacao === true).
+// Mesmo texto no Word e no PDF.
+const PADRONIZACAO_TITULO = "Informações para padronização da ligação de água:";
+const PADRONIZACAO_ITENS = [
+  ["a)", "Solicitar serviço de deslocamento de cavalete/ramal junto à CAJ;"],
+  ["b)", "Adquirir caixa padrão modelo CAJ em materiais de construção;"],
+  ["c)", "Instalar a caixa padrão conforme instruções e após instalação, solicitar vistoria junto à CAJ;"],
+  ["d)", "Após aprovação da vistoria, a CAJ fará o deslocamento para caixa padrão."],
+  ["Importante:", "Não deslocar o cavalete para dentro da caixa por conta própria - Infração sujeita a aplicação de sanções administrativas."],
+];
+const temPadronizacao = (dados) => dados.padronizacao === true;
+
 const buildInfracaoWord = async (dados) => {
-  const { 
-    texto_final, protocolo, autoInfracao, matricula, nomeCliente, 
-    logradouro, bairro, cep, localizacao, categoriaTarifa, numeroHidrometro 
+  const {
+    texto_final, protocolo, autoInfracao, matricula, nomeCliente,
+    logradouro, bairro, cep, localizacao, categoriaTarifa, numeroHidrometro
   } = dados;
 
   const numAutoInfracao = autoInfracao || "{AUTO_INFRACAO}"; 
@@ -291,6 +304,29 @@ const buildInfracaoWord = async (dados) => {
     ],
   });
 
+  // Só com “Multa + Padronização”: quadro próprio entre o quadro principal e o Destinatário.
+  const tabelaPadronizacao = temPadronizacao(dados)
+    ? new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                children: [
+                  new Paragraph({ children: [new TextRun({ text: PADRONIZACAO_TITULO, bold: true })] }),
+                  ...PADRONIZACAO_ITENS.map(([rotulo, texto]) => new Paragraph({
+                    children: [new TextRun({ text: `${rotulo} `, bold: true }), new TextRun(texto)],
+                    alignment: AlignmentType.JUSTIFIED,
+                  })),
+                ],
+                margins: defaultMargin,
+              }),
+            ],
+          }),
+        ],
+      })
+    : null;
+
   const table2 = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
@@ -349,7 +385,10 @@ const buildInfracaoWord = async (dados) => {
           headerTable,
           new Paragraph({ children: [new TextRun({ text: `Auto de Infração nº ${numAutoInfracao}`, bold: true, underline: {} })], alignment: AlignmentType.CENTER, spacing: { before: 150, after: 150 } }),
           table1,
-          new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } }), 
+          new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } }),
+          ...(tabelaPadronizacao
+            ? [tabelaPadronizacao, new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } })]
+            : []),
           table2,
           new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } }), 
           table3,
@@ -526,6 +565,27 @@ const desenharAutoInfracao = (doc, dados, fonteInfracao, dataStr, horaStr) => {
   };
 
   doc.y = fimDoQuadro + 15;
+
+  // --- 3b. INFORMAÇÕES PARA PADRONIZAÇÃO (só com “Multa + Padronização”) ---
+  if (temPadronizacao(dados)) {
+    const larguraTexto = 515;
+    doc.font("Helvetica").fontSize(8.5);
+    const alturaPadronizacao = dynamicPad * 2 + 2 +
+      doc.font("Helvetica-Bold").heightOfString(PADRONIZACAO_TITULO, { width: larguraTexto }) +
+      PADRONIZACAO_ITENS.reduce((total, [rotulo, texto]) =>
+        total + doc.font("Helvetica").heightOfString(`${rotulo} ${texto}`, { width: larguraTexto, lineGap: 1 }), 0);
+    manterJunto(alturaPadronizacao);
+    const yPadronizacao = doc.y;
+
+    doc.font("Helvetica-Bold").fontSize(8.5).text(PADRONIZACAO_TITULO, 40, yPadronizacao + dynamicPad, { width: larguraTexto });
+    PADRONIZACAO_ITENS.forEach(([rotulo, texto]) => {
+      doc.font("Helvetica-Bold").text(`${rotulo} `, 40, doc.y, { continued: true, width: larguraTexto, align: "justify", lineGap: 1 })
+         .font("Helvetica").text(texto, { width: larguraTexto, align: "justify", lineGap: 1 });
+    });
+    const fimPadronizacao = doc.y + dynamicPad;
+    doc.rect(35, yPadronizacao, 525, fimPadronizacao - yPadronizacao).stroke();
+    doc.y = fimPadronizacao + 15;
+  }
 
   // --- 4. DESTINATÁRIO (Tabela Estruturada) ---
   manterJunto(rowH * 3);
