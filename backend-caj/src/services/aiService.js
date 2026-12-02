@@ -78,6 +78,18 @@ const parseClausula = (texto) => {
   return campos;
 };
 
+// Texto livre = modelo sem os rótulos de infração (hoje, só a carta do 20013, Notificação
+// para Atualização Cadastral). Não passa pela IA: sai exatamente como no modelo (PA-18).
+const ehTextoLivre = (campos) => !campos["descrição do fato gerador"] && !campos["penalidade prevista"];
+
+// Nos modelos, os parágrafos da carta são separados por dois ou mais espaços.
+const formatarTextoLivre = (texto) =>
+  String(texto)
+    .split(/\s{2,}|\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join("\n");
+
 const preencherCampo = (texto, rotulo, valor) =>
   texto.replace(
     new RegExp(`(${rotulo}:)[ \\t]*(?=\\r?\\n|$)`, "im"),
@@ -104,7 +116,29 @@ const generateNotificationText = async (apiKey, baseTexts, metadata = {}, erroCh
     return texto.trim();
   }
 
-  // ── CASO 2: demais códigos e combinações (inclui 20012 + outros) ─────────
+  // Cabeçalho fixo montado pelo código (a IA não toca nesses campos)
+  const linhasFixas = [
+    `Data da constatação: ${metadata.dataConstatacao || "Não informada"}`,
+  ];
+  if (!isSemProtocolo(metadata.protocolo)) {
+    linhasFixas.push(`Protocolo: ${String(metadata.protocolo).trim()}`);
+  }
+  if (temMeses) linhasFixas.push(`Meses sem acesso: ${norm(mesesLinha)}`);
+  linhasFixas.push(`Funcionário: ${funcionario}`, `Equipe: ${equipe}`);
+
+  // Cartas (texto livre) saem inteiras, sem IA; só as infrações no formato padrão vão para a IA.
+  const cartas = textos.filter((_, i) => ehTextoLivre(parsed[i])).map(formatarTextoLivre);
+  const infracoesPadrao = parsed.filter((p) => !ehTextoLivre(p));
+
+  // ── CASO 2: só cartas (20013 sozinho) → sem IA, carta + identificação ────
+  if (infracoesPadrao.length === 0) {
+    return [...cartas, linhasFixas.join("\n")].join("\n\n");
+  }
+
+  // ── CASO 3: demais códigos e combinações (inclui 20012 + outros) ─────────
+  // Se houver carta junto (20013 + outros), ela vem depois das infrações consolidadas.
+  const comCartas = (texto) => [texto, ...cartas].join("\n\n");
+
   // Chave do Gemini do próprio usuário, lida do banco (cifrada) pelo controller.
   const apiKeyLimpa = String(apiKey || "").trim();
   if (!apiKeyLimpa) {
@@ -117,17 +151,12 @@ const generateNotificationText = async (apiKey, baseTexts, metadata = {}, erroCh
   const genAI = new GoogleGenerativeAI(apiKeyLimpa);
 
   // Entrega à IA só o conteúdo jurídico de cada infração
-  const infracoes = parsed
+  const infracoes = infracoesPadrao
     .map((p, i) => {
       const ehAcessoLeitura = Boolean(p["meses sem acesso"]);
       const cabecalho = `INFRAÇÃO ${i + 1}${
         ehAcessoLeitura ? " (falta de acesso para leitura)" : ""
       }`;
-
-      if (!p["descrição do fato gerador"] && !p["penalidade prevista"]) {
-        // Texto livre (ex.: notificação cadastral): envia bruto
-        return `${cabecalho}\nTexto original: ${norm(textos[i])}`;
-      }
       return [
         cabecalho,
         `Descrição: ${norm(p["descrição do fato gerador"])}`,
@@ -137,17 +166,7 @@ const generateNotificationText = async (apiKey, baseTexts, metadata = {}, erroCh
     })
     .join("\n\n");
 
-  // Cabeçalho fixo montado pelo código (a IA não toca nesses campos)
-  const linhasFixas = [
-    `Data da constatação: ${metadata.dataConstatacao || "Não informada"}`,
-  ];
-  if (!isSemProtocolo(metadata.protocolo)) {
-    linhasFixas.push(`Protocolo: ${String(metadata.protocolo).trim()}`);
-  }
-  if (temMeses) linhasFixas.push(`Meses sem acesso: ${norm(mesesLinha)}`);
-  linhasFixas.push(`Funcionário: ${funcionario}`, `Equipe: ${equipe}`);
-
-  const multiplas = textos.length > 1;
+  const multiplas = infracoesPadrao.length > 1;
 
   const prompt = `
 Você é o assistente jurídico do sistema. Consolide ${
@@ -166,7 +185,6 @@ REGRAS:
 - Dispositivo legal infringido: liste todos os artigos/incisos, sem repetir a norma, e termine com a norma uma só vez (ex.: "Artigo 144, inciso XII e Artigo 144, inciso I da Resolução 019/2019 - ARIS.").
 - Penalidade prevista: mencione a multa de CADA infração, com seu respectivo artigo. Se houver obrigação de padronização (90 dias úteis, Art. 144, § 3º) ou condição de isenção de multa, escreva-a UMA ÚNICA vez no final, sem duplicar.
 - Não omita nenhuma obrigação, prazo ou condição presente nas penalidades originais, e não invente nada novo.
-- Se alguma infração vier como "Texto original", preserve o conteúdo dela integralmente.
 
 INFRAÇÕES:
 ${infracoes}
@@ -210,14 +228,14 @@ ${infracoes}
   const penalidade = pegar("Penalidade prevista", null);
 
   // Se a IA fugiu do formato, devolve o texto dela (não perde conteúdo)
-  if (!descricao || !dispositivo || !penalidade) return corpo;
+  if (!descricao || !dispositivo || !penalidade) return comCartas(corpo);
 
-  return [
+  return comCartas([
     `Descrição do fato gerador: ${descricao}`,
     `Dispositivo legal infringido: ${dispositivo}`,
     ...linhasFixas,
     `Penalidade prevista: ${penalidade}`,
-  ].join("\n");
+  ].join("\n"));
 };
 
 module.exports = { generateNotificationText };

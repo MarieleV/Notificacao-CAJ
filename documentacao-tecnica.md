@@ -75,11 +75,11 @@ A seção 9 detalha esse modelo e as regras de privacidade.
 
 | Item | Uso |
 | --- | --- |
-| React 18, TypeScript, Vite 6 | Base da SPA e build |
+| React 18, TypeScript, Vite 6 (6.4.6) | Base da SPA e build |
 | React Router 7 | Roteamento (`createHashRouter`, `Outlet`, `NavLink`) |
-| Tailwind CSS 4 (plugin do Vite) | Estilização por classes utilitárias |
+| Tailwind CSS 4 (4.3.5, plugin do Vite) | Estilização por classes utilitárias |
 | Lucide React | Ícones |
-| `xlsx` (SheetJS) | Leitura de planilhas no navegador |
+| `xlsx` (SheetJS) 0.20.3 | Leitura de planilhas no navegador. Instalado do site do SheetJS, não do npm (seção 15) |
 | `fetch` nativo | Comunicação com a API |
 
 ### 3.2. Back-end
@@ -92,6 +92,7 @@ A seção 9 detalha esse modelo e as regras de privacidade.
 | `pdfkit` | Geração de arquivos PDF |
 | `pg` | Conexão com o Postgres (Supabase) |
 | `jsonwebtoken` e `bcryptjs` | Tokens de acesso (JWT) e hash de senhas |
+| `express-rate-limit` | Limite de tentativas de login por IP |
 | `dotenv` | Leitura do `.env` em execução local |
 | `crypto` (nativo do Node.js) | Cifra AES-256-GCM da chave do Gemini de cada usuário |
 | Vercel (`@vercel/node`, `vercel.json`) | Deploy serverless |
@@ -111,6 +112,7 @@ Notificacao-CAJ
 │  │  ├─ index.js                      entrada do Express
 │  │  ├─ routes/indexRoutes.js         rotas /api/*
 │  │  ├─ middlewares/authMiddleware.js requireAuth e requireAdmin
+│  │  ├─ middlewares/limiteLogin.js    limite de tentativas de login (PA-28)
 │  │  ├─ controllers/                  ai, auth, document, funcionario, user
 │  │  ├─ services/                     ai, auth, document, user
 │  │  ├─ db/                           pool.js (conexão) e schema.sql (tabela usuarios)
@@ -166,7 +168,9 @@ Os controllers só validam a entrada e traduzem o resultado em resposta HTTP. Er
 
 ### 5.3. Serviço de IA (`aiService.js`)
 
-Usa o modelo definido em `GEMINI_MODEL` (padrão **gemini-3.8-flash**; o `gemini-2.5-flash` deixou de aceitar chaves novas em novembro/2026) com a chave do **próprio usuário logado**. O `aiController` lê a chave cifrada do banco (`userService.getGeminiKey`) e a decifra só no servidor; o navegador não envia a chave na geração. Sem chave cadastrada, a geração responde 400 com “Cadastre sua chave do Gemini em “Minha chave do Gemini”, no rodapé da barra lateral.”. O caso só com o código 20012, que não usa IA, funciona mesmo sem a chave.
+Usa o modelo definido em `GEMINI_MODEL` (padrão **gemini-3.8-flash**; o `gemini-2.5-flash` deixou de aceitar chaves novas em novembro/2026) com a chave do **próprio usuário logado**. O `aiController` lê a chave cifrada do banco (`userService.getGeminiKey`) e a decifra só no servidor; o navegador não envia a chave na geração. Sem chave cadastrada, a geração responde 400 com “Cadastre sua chave do Gemini em “Minha chave do Gemini”, no rodapé da barra lateral.”. Os casos que não usam IA funcionam mesmo sem a chave: só o código 20012 e só o código 20013.
+
+**Notificação para Atualização Cadastral (20013).** O modelo do 20013 é uma carta, sem fato gerador nem penalidade, e por isso nunca vai para a IA (`ehTextoLivre`). Sozinho, sai a carta exata do modelo, um parágrafo por linha, seguida de uma linha em branco e das linhas Data da constatação, Protocolo, Funcionário e Equipe. Junto com outros códigos, a IA consolida só as outras infrações, e a carta vem depois delas, inteira, separada por uma linha em branco (PA-18).
 
 O prompt instrui o modelo a agir como assistente jurídico e a **consolidar** as infrações selecionadas num formato obrigatório, sem saudações:
 
@@ -182,7 +186,7 @@ Quando há mais de uma infração, o modelo deve somar as informações nos camp
 1. o principal (`GEMINI_MODEL`, padrão `gemini-3.8-flash`): em 500 ou 503, espera 1,5 s e tenta mais uma vez; em 429 (cota esgotada), passa direto ao reserva;
 2. o reserva (`GEMINI_MODEL_RESERVA`, padrão `gemini-3.5-flash-lite`), com a mesma regra.
 
-Se todos falharem, a API responde 429 (“A cota gratuita da sua chave do Gemini acabou por hoje...”) ou 503 (“O Gemini está sobrecarregado no momento...”). Outros erros, como chave inválida ou modelo inexistente, são devolvidos na hora, sem repetir. Observação sobre os códigos 20013 e 20419, que têm formato diferente: PA-18.
+Se todos falharem, a API responde 429 (“A cota gratuita da sua chave do Gemini acabou por hoje...”) ou 503 (“O Gemini está sobrecarregado no momento...”). Outros erros, como chave inválida ou modelo inexistente, são devolvidos na hora, sem repetir.
 
 ### 5.4. Serviço de documentos (`documentService.js`)
 
@@ -198,7 +202,7 @@ Desenha os arquivos do zero, sem templates do Word. Há dois tipos de documento.
 4. Quadro do destinatário.
 5. **Aviso de Recebimento (AR)** com tentativas, nome legível, documento e data de recebimento.
 
-Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF o desenho usa coordenadas absolutas (PA-20).
+Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`, `{AUTO_INFRACAO}` etc.). No PDF, o objetivo é que o documento e o AR caibam numa folha só: o texto das infrações começa em 9 pt e, se não couber, a fonte é reduzida até 7,5 pt (o `buildInfracaoPdf` monta rascunhos descartáveis e fica com a maior fonte que cabe). Se nem assim couber, o quadro principal continua na página seguinte, com borda em cada página, e os quadros de Defesa e Canais, do Destinatário e do AR nunca são cortados: se não couberem no resto da página, passam inteiros para a próxima (PA-20).
 
 **Regras de formatação do texto** (compartilhadas por Word e PDF):
 
@@ -219,7 +223,7 @@ Campos de cliente não informados saem como marcadores (`{NOME_CLIENTE_MORADOR}`
 ### 5.6. Autenticação e usuários
 
 - **Banco.** `db/pool.js` abre um pool de conexões (`pg`, no máximo 3) com o Postgres indicado em `DATABASE_URL`, com SSL fora do ambiente local. Para a Vercel, recomenda-se o *Transaction pooler* do Supabase (porta 6543). `db/schema.sql` cria a tabela `usuarios` (`id`, `usuario` único, `nome`, `senha_hash`, `perfil` `admin` ou `usuario`, `ativo`, `criado_em`, `atualizado_em`) e ativa o RLS sem políticas, o que bloqueia o acesso pela API pública do Supabase.
-- **Login (`authService`).** Compara a senha com o hash (bcrypt). Quando o usuário não existe, compara com um hash fictício, para que o tempo de resposta não revele quais logins existem. Usuários inativos não entram. O token é um JWT (HS256) assinado com `JWT_SECRET` (mínimo de 32 caracteres; sem ele, ninguém autentica) e vale por `JWT_EXPIRES_IN` (padrão `8h`).
+- **Login (`authService`).** Compara a senha com o hash (bcrypt). Quando o usuário não existe, compara com um hash fictício, para que o tempo de resposta não revele quais logins existem. Usuários inativos não entram. A rota tem limite de 10 tentativas erradas por IP a cada 15 minutos (seção 15). O token é um JWT (HS256) assinado com `JWT_SECRET` (mínimo de 32 caracteres; sem ele, ninguém autentica) e vale por `JWT_EXPIRES_IN` (padrão `8h`).
 - **`requireAuth`.** Exige `Authorization: Bearer <token>`, valida o token e consulta o usuário no banco a cada requisição. Assim, desativar um usuário ou mudar o perfil vale na hora. Responde 401 com `detail` (“Token de acesso ausente.”, “Sessão expirada...”, “Token inválido.”, “Usuário inativo ou inexistente.”).
 - **`requireAdmin`.** Responde 403 para quem não tem perfil `admin`.
 - **Regras de usuários (`userService`).** Login de 3 a 50 caracteres (letras minúsculas, números, ponto, hífen ou sublinhado), guardado em minúsculas; nome de 2 a 120 caracteres; senha de no mínimo 8 caracteres. Login repetido devolve 409. O admin não pode rebaixar, desativar nem excluir a própria conta. A troca da própria senha exige a senha atual.
@@ -633,7 +637,7 @@ Todos os prazos são em **dias úteis** (sem sábados, domingos, feriados e emen
 
 Observações:
 
-- Os textos dizem que a prorrogação conta “a partir da data desta decisão”, mas o código conta 60 dias a partir de **hoje**. Os dois coincidem se o parecer for gerado no dia da decisão (PA-23).
+- Os textos dizem que a prorrogação conta “a partir da data desta decisão”, e o código conta 60 dias úteis a partir de **hoje**. A CAJ confirmou que as duas coisas estão certas: o parecer é gerado no dia da decisão, então a data da decisão é a data de hoje (PA-23).
 
 ## 15. Segurança e privacidade
 
@@ -643,6 +647,15 @@ Observações:
 - **Chave do Gemini.** Cada usuário cadastra a própria em “Minha chave do Gemini”. Ela vai uma vez ao servidor, é guardada cifrada no banco (AES-256-GCM com `ENCRYPTION_KEY`) e nunca volta ao navegador. O Redator apaga a `redator_apiKey` que versões antigas deixavam no `sessionStorage`. Quem tiver acesso ao banco sem a `ENCRYPTION_KEY` não consegue ler as chaves.
 - **Documentos gerados.** Os arquivos não são gravados no servidor; são devolvidos na própria resposta e baixados no navegador.
 - **Lista de funcionários.** Fica no back-end e só é entregue a usuários logados (`GET /api/funcionarios`). Não aparece no JavaScript publicado do front-end.
+- **Limite de tentativas de login.** `POST /api/auth/login` aceita no máximo 10 tentativas erradas por IP a cada 15 minutos (`middlewares/limiteLogin.js`, com `express-rate-limit`). Login certo não conta. Passando do limite, a API responde 429 (“Muitas tentativas de login sem sucesso. Aguarde N minutos e tente de novo.”), com os cabeçalhos `RateLimit` e `Retry-After`, até a janela acabar, mesmo com a senha certa. A contagem fica na memória de cada instância da função na Vercel, então o limite é aproximado; para um limite exato, a contagem teria de ficar no banco. Para ler o IP real, o Express confia no proxy da Vercel (`trust proxy` = 1) só quando a variável `VERCEL` existe; rodando localmente, o `X-Forwarded-For` é ignorado (PA-28).
+- **Verificação automática no GitHub (PA-29).** Ativada em *Settings → Advanced Security* do repositório `MarieleV/Notificacao-CAJ` (só a cópia do GitHub é analisada, não a do Gitea interno; mantenha a `develop` e a `main` enviadas com `git push origin`):
+  - **Dependabot:** *Dependency graph*, *Dependabot alerts*, *Malware alerts*, *Dependabot security updates* e *Grouped security updates* (um pull request por pasta). Os pull requests do Dependabot vão para a `main`, que é o branch padrão; pelo gitflow, não faça o merge deles direto na `main`: refaça a mesma atualização numa branch criada a partir da `develop` e feche o pull request. O `xlsx` não vem do npm (veja abaixo) e não é acompanhado pelo Dependabot.
+  - **Secret Protection** e **Push protection:** o GitHub procura senhas e chaves no repositório e recusa o `git push` de um commit que contenha uma. Se isso acontecer, não force: tire a chave do código e troque-a.
+  - **CodeQL** (*Default setup*, conjunto *Default*, JavaScript/TypeScript): roda a cada push e pull request para a `main` e para branches protegidos e uma vez por semana. **Copilot Autofix** só sugere correções para os alertas do CodeQL. As opções de *AI Scan* e *Agentic autofix* ficam desligadas, porque consomem créditos pagos.
+  - **Private vulnerability reporting:** canal privado para alguém relatar uma falha sem abrir uma issue pública.
+  - Os resultados ficam na aba **Security and quality** do repositório (*Dependabot*, *Code scanning* e *Secret scanning*). A análise da `develop` pelo CodeQL depende de ela ser um branch protegido (*Settings → Rules → Rulesets*, com *Restrict deletions* e *Block force pushes*), o que ainda não foi feito.
+- **Pendências de segurança (dezembro/2026).** Nenhuma. As falhas nas bibliotecas do back-end (PA-25), no `react-router` (PA-26), no `xlsx` (PA-27) e nas ferramentas de desenvolvimento do front-end (PA-30) e a falta de limite de login (PA-28) foram corrigidas, e a verificação automática no GitHub foi ativada (PA-29); o `npm audit` completo está zerado nas duas pastas. Para conferir de novo, rode `npm audit --omit=dev` (só o que vai para produção) e `npm audit` (inclui as ferramentas de desenvolvimento) em cada pasta.
+- **Leitor de planilhas (`xlsx`).** Vem do site do próprio SheetJS (`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`), e não do npm, onde o pacote parou na versão 0.18.5, com falhas. Por isso o `npm outdated` e o Dependabot não avisam de versões novas: confira de tempos em tempos em cdn.sheetjs.com e, para atualizar, troque o endereço no `package.json` com `npm install https://cdn.sheetjs.com/xlsx-<versão>/xlsx-<versão>.tgz`.
 - **Repositório.** O `.env` não deve ser versionado, mesmo vazio. Confirme que a divulgação pública do projeto está autorizada pela CAJ e que o link público não expõe dados internos.
 
 ## 16. Execução local e deploy
@@ -683,9 +696,9 @@ O Vite define o alias `@` para `src`.
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em novembro/2026:** 19 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 19, 21, 22 e 24) e 4 abertos. Dos abertos, 1 já foi resolvido em parte (PA-10; seção 17.5). Todos os que faltam dependem de decisão ou de teste: PA-10 (inciso do 20418), PA-23 (data da decisão) e testes de PA-18 e PA-20.
+**Situação em dezembro/2026:** 28 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 e 30) e 1 aberto, já resolvido em parte: o PA-10 (seção 17.5), que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa.
 
-### 17.1. Prioridade alta (podem gerar documento ou cálculo errado)
+### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
@@ -693,11 +706,7 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 
 ### 17.2. Prioridade média
 
-| ID | Onde | Problema | Sugestão |
-| --- | --- | --- | --- |
-| PA-18 | `aiService` | O prompt força o formato “fato gerador / dispositivo / penalidade”, mas os códigos 20013 e 20419 têm textos em outro formato (notificação cadastral) | Testar a saída desses códigos; usar prompt próprio |
-| PA-20 | `buildInfracaoPdf` | O PDF é desenhado por coordenadas absolutas; com texto longo (várias infrações) a quebra de página pode desalinhar bordas e o quadro do AR (*a confirmar*) | Testar com 4 ou 5 códigos; tratar quebra de página |
-| PA-23 | `get60BusinessDaysFromToday` | Os pareceres dizem “a contar da data desta decisão”, mas o prazo de 60 dias úteis conta a partir de hoje | Permitir informar a data da decisão |
+Nenhum item aberto.
 
 ### 17.3. Prioridade baixa (manutenção)
 
@@ -722,10 +731,19 @@ Nenhum item aberto.
 | PA-14 | API e dados sensíveis: a API exige login (JWT); o CORS aceita só as origens de `CORS_ORIGINS` (sem `*`); a chave do Gemini é de cada usuário, guardada cifrada no banco e nunca devolvida ao navegador; a lista de funcionários saiu do front-end e é entregue por `GET /api/funcionarios`, só a usuários logados |
 | PA-15 | `throwApiError` (`http.ts`) repassa o `detail` da API nas funções de `api.ts` e `defesas.ts`; os alertas de download mostram a mensagem recebida |
 | PA-16 | O `vercel.json` declara `"includeFiles": ["public/**"]` no build do `@vercel/node`, e assim o `logo-docx-vale.jpg` entra no pacote da função. Confirmar após o próximo deploy que o logo aparece no Word e no PDF |
+| PA-18 | O 20419 já seguia o formato padrão desde o PA-24 e não tinha problema. O 20013 é uma carta, e o prompt obrigava a IA a devolver só as 3 linhas do formato padrão, o que fazia a carta ser resumida ou reescrita e, às vezes, perder a data, o protocolo, o funcionário e a equipe. Agora o 20013 não passa pela IA: sozinho, sai a carta exata mais as linhas de identificação, sem precisar da chave do Gemini; junto com outros códigos, a carta vem inteira depois das infrações consolidadas pela IA (seção 5.3). Formato definido pela equipe em novembro/2026 |
 | PA-19 | `animate-fadeIn` foi definida; o `index.html` usa `lang="pt-BR"`, tem título (“Sistema CAJ - Notificações e Multas”), descrição do sistema e ícone (o logo da CAJ); a barra lateral e o login falam em notificações “Extrajudiciais”; a página 404 continua dentro do `Layout`, mas ocupa só a área de conteúdo (`min-h-full` no lugar de `min-h-screen`); o título de cada tela passou a ser igual ao rótulo do menu; e o tema escuro sem uso (`.dark` e `@custom-variant dark`) foi removido do `theme.css` |
+| PA-20 | Confirmado e corrigido no `buildInfracaoPdf`. Com 4 ou 5 códigos curtos o PDF saía certo, mas a partir de cerca de 2.800 caracteres de texto (por exemplo, 5 códigos com padronização) as bordas e o AR eram desenhados fora da página e o arquivo ficava com 3 a 16 páginas desalinhadas. Agora a fonte do texto das infrações é reduzida de 9 até 7,5 pt para tudo caber numa folha; se não couber, o quadro principal continua na página seguinte, com borda em cada página, e o Destinatário e o AR passam inteiros para a próxima página, sem corte (seção 5.4). Testado com 0, 1, 4, 5, 6, 8, 12 e 20 códigos |
 | PA-21 | README reescrito conforme o código: 5 módulos mais a gestão de usuários; login, banco e variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` e `ENCRYPTION_KEY`; `npm run criar-admin`; `VITE_API_URL`; calculadora de dias úteis só em Retorno de Defesa e Ouvidoria; sem Date-fns, Axios e `GEMINI_API_KEY` (a chave do Gemini é de cada usuário, cadastrada no sistema) |
 | PA-22 | O `funcionarioSelecionado` fixo em `null` foi removido do Redator; o `useSessionStorage` passou a reler o valor quando a chave muda, sem gravar o valor antigo na chave nova; e o `kvStorage` abre uma única conexão com o IndexedDB e a reaproveita, abrindo outra só se ela for fechada ou falhar |
+| PA-23 | Não era erro: a CAJ confirmou que o parecer é gerado no dia da decisão, então o prazo de 60 dias úteis contado a partir de hoje (`get60BusinessDaysFromToday`) é o mesmo que “a contar da data desta decisão”, como dizem os textos. Código e textos ficam como estão |
 | PA-24 | Código 20419 (`notificacoes.ts`): as cláusulas `clauseMulta` e `clauseMultaCP` citavam “Resolução 19/2029”; agora citam “Resolução 19/2019, alterada pela Resolução 55/2026 – ARIS” |
+| PA-25 | `npm audit fix` em `backend-caj` corrigiu as 4 falhas conhecidas nas bibliotecas usadas pelo Express, mudando só o `package-lock.json` (nenhuma versão do `package.json` mudou): `proxy-addr` 2.0.7 → 2.0.8 (crítica, falsificação de IP), `body-parser` 2.2.2 → 2.4.0 e `nanoid` 5.1.11 → 5.1.16 (altas, travamento do servidor por requisição maliciosa), `qs` 6.15.2 → 6.17.1 (moderada) e `iconv-lite` 0.7.2 → 0.7.3. O `npm audit` ficou zerado. Testado com a API rodando localmente: login certo e errado, rota sem token (401), JSON malformado (400), corpo grande demais (413), lista de funcionários e download de Word e PDF |
+| PA-26 | O `react-router` passou de 7.13.0 para 7.18.7, a mais recente da série 7 (continua com versão fixa no `package.json`), e o `npm audit --omit=dev` do front-end deixou de apontá-lo. As falhas corrigidas afetavam sobretudo o modo com servidor do React Router, que o sistema não usa (ele usa `createHashRouter` no navegador), mas incluíam também um redirecionamento aberto em `<Link>` e `useNavigate`. `npm run build` sem erros. Testado no navegador com o build de produção e a API simulada: redirecionamento para o login sem sessão, volta à tela pedida depois do login, os 6 itens do menu, a página 404 e o botão voltar, sem erros no console |
+| PA-27 | O `xlsx` passou da versão 0.18.5 do npm, abandonada e com falhas de gravidade alta (poluição de protótipo e travamento ao ler planilha maliciosa), para a 0.20.3, a mais recente, instalada do site do SheetJS (`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`; o `package-lock.json` guarda o hash de integridade do arquivo). O código não mudou: o sistema só usa `XLSX.read` e `XLSX.utils.sheet_to_json`. A leitura foi comparada lado a lado nas duas versões, com planilhas de teste e as mesmas opções do Redator e do Controle de Análises: em `.xlsx` e `.xls` o resultado foi idêntico (datas, matrículas numéricas e em texto, acentos e células vazias). Em `.csv` a versão nova lê melhor: a antiga voltava as datas um dia no fuso de Brasília e lia “05/11/2026” como data americana, entregando “5/10/26”, que o Controle marcava como **Data inválida**; a nova mantém o texto como está na planilha. Testado também no navegador com o build de produção: base de clientes do Redator em `.xlsx`, `.xls` e `.csv` e relatório OP do Controle em `.xlsx` e `.csv` (com `;` e acentos), com prazos e situação calculados, sem erros no console. Como o pacote não vem do npm, o Dependabot não avisa de versões novas (seção 15) |
+| PA-28 | O login passou a ter limite de tentativas: no máximo 10 erradas por IP a cada 15 minutos, com `express-rate-limit` só em `POST /api/auth/login` (`middlewares/limiteLogin.js`). Login certo não conta, e o bloqueio responde 429 com mensagem em português no formato `{ detail }`, que a tela de login já mostra. Na Vercel, o Express confia no proxy da plataforma para ler o IP real (`trust proxy` = 1, só quando existe a variável `VERCEL`). A contagem fica na memória de cada instância, então o limite é aproximado (seção 15). Testado com a API rodando localmente: 10 erradas dão 401 e a 11ª dá 429 com `Retry-After: 900`; durante o bloqueio, até a senha certa recebe 429; 20 logins certos seguidos não contam; na Vercel, cada IP tem sua contagem; rodando localmente, trocar o `X-Forwarded-For` não fura o bloqueio |
+| PA-29 | A verificação automática foi ativada nas configurações do GitHub, sem mudar o código (gratuito em repositório público): Dependabot (alertas de falhas e de malware e pull requests de correção agrupados por pasta), Secret Protection com Push protection, CodeQL (*Default setup*, JavaScript/TypeScript) com Copilot Autofix e Private vulnerability reporting (detalhes e cuidados com o gitflow na seção 15). A primeira análise do CodeQL na `main` (dezembro/2026) terminou sem nenhum alerta. Ainda não há testes automatizados nem ESLint. O SonarCloud foi avaliado e ficou como opcional: vale se a equipe quiser acompanhar a qualidade do código (repetição e complexidade), mas o plano gratuito não analisa bibliotecas, não funciona com o Gitea interno e envia o código a um serviço externo, o que exige a autorização da CAJ |
+| PA-30 | As ferramentas de desenvolvimento do front-end foram atualizadas dentro das mesmas séries, com versões fixas no `package.json`: Vite 6.3.5 → 6.4.6 (o servidor de desenvolvimento deixava ler arquivos protegidos, com desvios próprios do Windows) e Tailwind CSS e `@tailwindcss/vite` 4.1.12 → 4.3.5 (a versão antiga dependia do `tar`, com várias falhas; a nova não usa mais o `tar`). O `npm audit fix` (sem `--force`) atualizou o resto (`postcss`, `nanoid`, `source-map-js`, `browserslist`, `baseline-browser-mapping`). O `npm audit` completo do front-end ficou zerado. Nada disso vai para o site publicado. Testado: `npm run build` sem erros; capturas das 8 telas (login, as 6 do menu e a 404) com o build antigo e o novo idênticas pixel a pixel; `npm run dev` abrindo todas as telas sem erros e recusando o `.env` e arquivos fora do projeto (403). Não usar `npm audit fix --force`, que pode trocar a versão principal do Vite |
 
 ### 17.5. Itens resolvidos em parte
 
