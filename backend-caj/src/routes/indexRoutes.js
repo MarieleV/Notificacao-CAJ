@@ -8,9 +8,10 @@ const authController = require("../controllers/authController");
 const userController = require("../controllers/userController");
 const funcionarioController = require("../controllers/funcionarioController");
 const { requireAuth, requireAdmin } = require("../middlewares/authMiddleware");
+const { limiteLogin } = require("../middlewares/limiteLogin");
 
-// Rotas públicas de autenticação
-router.post("/auth/login", authController.login);
+// Rotas públicas de autenticação (com limite de tentativas erradas por IP, PA-28)
+router.post("/auth/login", limiteLogin, authController.login);
 
 // Daqui para baixo, todas as rotas exigem token JWT válido
 router.use(requireAuth);
