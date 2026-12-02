@@ -645,7 +645,7 @@ Observações:
 - **Chave do Gemini.** Cada usuário cadastra a própria em “Minha chave do Gemini”. Ela vai uma vez ao servidor, é guardada cifrada no banco (AES-256-GCM com `ENCRYPTION_KEY`) e nunca volta ao navegador. O Redator apaga a `redator_apiKey` que versões antigas deixavam no `sessionStorage`. Quem tiver acesso ao banco sem a `ENCRYPTION_KEY` não consegue ler as chaves.
 - **Documentos gerados.** Os arquivos não são gravados no servidor; são devolvidos na própria resposta e baixados no navegador.
 - **Lista de funcionários.** Fica no back-end e só é entregue a usuários logados (`GET /api/funcionarios`). Não aparece no JavaScript publicado do front-end.
-- **Pendências de segurança (dezembro/2026).** Bibliotecas com falhas conhecidas no back-end (PA-25), no `react-router` (PA-26) e no `xlsx` (PA-27); login sem limite de tentativas (PA-28); e nenhuma verificação automática no repositório (PA-29). Detalhes e ordem sugerida na seção 17.
+- **Pendências de segurança (dezembro/2026).** Bibliotecas com falhas conhecidas no `react-router` (PA-26) e no `xlsx` (PA-27); login sem limite de tentativas (PA-28); e nenhuma verificação automática no repositório (PA-29). Detalhes e ordem sugerida na seção 17. As falhas nas bibliotecas do back-end (PA-25) já foram corrigidas; para conferir de novo, rode `npm audit` em cada pasta.
 - **Repositório.** O `.env` não deve ser versionado, mesmo vazio. Confirme que a divulgação pública do projeto está autorizada pela CAJ e que o link público não expõe dados internos.
 
 ## 16. Execução local e deploy
@@ -686,16 +686,15 @@ O Vite define o alias `@` para `src`.
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 22 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23 e 24) e 6 abertos. O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os PA-25 a PA-29 são de segurança, encontrados numa análise feita em dezembro/2026 (`npm audit` nas duas pastas e leitura do código), e não dependem de ninguém.
+**Situação em dezembro/2026:** 23 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24 e 25) e 5 abertos. O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os PA-26 a PA-29 são de segurança, encontrados numa análise feita em dezembro/2026 (`npm audit` nas duas pastas e leitura do código), e não dependem de ninguém.
 
-**Ordem sugerida para os itens de segurança:** PA-25 e PA-26 (atualizar bibliotecas com correção pronta, o mais rápido), PA-27 (trocar o `xlsx`), PA-28 (limitar as tentativas de login) e PA-29 (verificação automática no GitHub).
+**Ordem sugerida para os itens de segurança que faltam:** PA-26 (atualizar o `react-router`, que tem correção pronta), PA-27 (trocar o `xlsx`), PA-28 (limitar as tentativas de login) e PA-29 (verificação automática no GitHub).
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
 | PA-10 | `notificacoes.ts`, `defesas.ts` | O código 20418 cita o inciso XIV do Art. 144 nas notificações e o inciso XV nas defesas | Conferir com a resolução vigente e corrigir a biblioteca errada |
-| PA-25 | `backend-caj` (dependências) | O `npm audit` aponta 4 falhas conhecidas em bibliotecas usadas pelo Express: `proxy-addr` (crítica, falsificação de IP), `body-parser` e `nanoid` (altas, travamento do servidor por requisição maliciosa) e `qs` (moderada) | Rodar `npm audit fix` em `backend-caj`, conferir que o `npm audit` fica zerado e testar login, geração de notificação e download de Word e PDF |
 | PA-26 | `front-end` (dependências) | O `react-router` está fixo na versão 7.13.0, e as versões de 6.0.0 a 7.18.4 têm falha de gravidade alta | Atualizar para a versão 7.x mais recente (`npm install react-router@7`), rodar `npm run build` e testar a navegação entre as telas |
 | PA-27 | `front-end` (`xlsx`) | A versão 0.18.5 do `xlsx` no npm está abandonada e tem falhas de gravidade alta (poluição de protótipo e travamento ao ler planilha maliciosa), sem correção no npm. Ela lê as planilhas que os usuários enviam (base de clientes, lotes e Controle de Análises) | Instalar a versão atual distribuída pelo próprio SheetJS, fora do npm: `npm install https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (ou a mais nova listada em cdn.sheetjs.com). Testar a importação de cada tipo de planilha |
 
@@ -736,6 +735,7 @@ Nenhum item aberto.
 | PA-22 | O `funcionarioSelecionado` fixo em `null` foi removido do Redator; o `useSessionStorage` passou a reler o valor quando a chave muda, sem gravar o valor antigo na chave nova; e o `kvStorage` abre uma única conexão com o IndexedDB e a reaproveita, abrindo outra só se ela for fechada ou falhar |
 | PA-23 | Não era erro: a CAJ confirmou que o parecer é gerado no dia da decisão, então o prazo de 60 dias úteis contado a partir de hoje (`get60BusinessDaysFromToday`) é o mesmo que “a contar da data desta decisão”, como dizem os textos. Código e textos ficam como estão |
 | PA-24 | Código 20419 (`notificacoes.ts`): as cláusulas `clauseMulta` e `clauseMultaCP` citavam “Resolução 19/2029”; agora citam “Resolução 19/2019, alterada pela Resolução 55/2026 – ARIS” |
+| PA-25 | `npm audit fix` em `backend-caj` corrigiu as 4 falhas conhecidas nas bibliotecas usadas pelo Express, mudando só o `package-lock.json` (nenhuma versão do `package.json` mudou): `proxy-addr` 2.0.7 → 2.0.8 (crítica, falsificação de IP), `body-parser` 2.2.2 → 2.4.0 e `nanoid` 5.1.11 → 5.1.16 (altas, travamento do servidor por requisição maliciosa), `qs` 6.15.2 → 6.17.1 (moderada) e `iconv-lite` 0.7.2 → 0.7.3. O `npm audit` ficou zerado. Testado com a API rodando localmente: login certo e errado, rota sem token (401), JSON malformado (400), corpo grande demais (413), lista de funcionários e download de Word e PDF |
 
 ### 17.5. Itens resolvidos em parte
 
