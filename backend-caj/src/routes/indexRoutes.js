@@ -9,11 +9,14 @@ const userController = require("../controllers/userController");
 const funcionarioController = require("../controllers/funcionarioController");
 const { requireAuth, requireAdmin } = require("../middlewares/authMiddleware");
 const { limiteLogin } = require("../middlewares/limiteLogin");
+const { limiteApi } = require("../middlewares/limiteApi");
 
-// Rotas públicas de autenticação (com limite de tentativas erradas por IP, PA-28)
+// Rotas públicas de autenticação (com limite de tentativas erradas por IP + usuário, PA-28 e PA-31)
 router.post("/auth/login", limiteLogin, authController.login);
 
-// Daqui para baixo, todas as rotas exigem token JWT válido
+// Daqui para baixo, todas as rotas exigem token JWT válido. O limite geral vem antes do
+// requireAuth, que consulta o banco a cada requisição (PA-31).
+router.use(limiteApi);
 router.use(requireAuth);
 
 router.get("/auth/me", authController.me);
