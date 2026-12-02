@@ -170,6 +170,32 @@ const PADRONIZACAO_ITENS = [
 ];
 const temPadronizacao = (dados) => dados.padronizacao === true;
 
+// Linha estreita (4 pt) que separa os quadros do Word. keepNext prende-a ao quadro de baixo.
+const espacoEntreQuadros = (keepNext = false) =>
+  new Paragraph({ keepNext, children: [new TextRun({ text: " ", size: 8 })], spacing: { before: 0, after: 0 } });
+
+// Tamanho da fonte (em meios-pontos, como o Word usa) só do texto da notificação no Word.
+// O Word não ajusta a fonte sozinho como o PDF (PA-20): quanto maior o texto, menor a fonte,
+// para o documento e o AR caberem numa página. O “peso” soma os caracteres e um tanto por
+// parágrafo (cada quebra de linha gasta uma linha inteira); o quadro de padronização ocupa
+// espaço e reduz o que sobra para o texto. Faixas calibradas contando as páginas no próprio
+// Word (dezembro/2026), com uma pequena margem de segurança. Acima da última faixa, o texto fica
+// em 7,5 pt e, se ainda assim não couber, o Destinatário e o AR passam inteiros para a página 2.
+const FAIXAS_FONTE_WORD = [
+  { pesoMaximo: 2150, tamanho: 20 }, // 10 pt (padrão do documento)
+  { pesoMaximo: 2550, tamanho: 18 }, // 9 pt
+  { pesoMaximo: 3150, tamanho: 16 }, // 8 pt
+];
+const TAMANHO_MINIMO_WORD = 15; // 7,5 pt
+const PESO_POR_PARAGRAFO = 60;
+const PESO_PADRONIZACAO = 850;
+const tamanhoFonteInfracaoWord = (texto, comPadronizacao) => {
+  const peso = String(texto).length + String(texto).split("\n").length * PESO_POR_PARAGRAFO +
+    (comPadronizacao ? PESO_PADRONIZACAO : 0);
+  const faixa = FAIXAS_FONTE_WORD.find((f) => peso <= f.pesoMaximo);
+  return faixa ? faixa.tamanho : TAMANHO_MINIMO_WORD;
+};
+
 const buildInfracaoWord = async (dados) => {
   const {
     texto_final, protocolo, autoInfracao, matricula, nomeCliente,
@@ -197,7 +223,7 @@ const buildInfracaoWord = async (dados) => {
   const logoPath = getLogoPath();
   let logoElements = [new Paragraph({ children: [new TextRun(" ")] })]; 
   if (fs.existsSync(logoPath)) {
-    logoElements = [new Paragraph({ children: [new ImageRun({ data: fs.readFileSync(logoPath), transformation: { width: 85, height: 85 }, type: "jpg" })], alignment: AlignmentType.LEFT })];
+    logoElements = [new Paragraph({ children: [new ImageRun({ data: fs.readFileSync(logoPath), transformation: { width: 72, height: 72 }, type: "jpg" })], alignment: AlignmentType.LEFT })];
   }
 
   const headerTable = new Table({
@@ -228,22 +254,47 @@ const buildInfracaoWord = async (dados) => {
   });
 
   // Aplica o parse de **negrito** nas Infrações em DOCX também
+  // O Word não ajusta a fonte sozinho como o PDF; a fonte só do texto da notificação
+  // diminui quando ele é longo, para o documento e o AR caberem numa página (tamanhoFonteInfracaoWord).
+  const fonteInfracao = tamanhoFonteInfracaoWord(texto_final, temPadronizacao(dados));
   const processedTextParagraphs = texto_final.split('\n').map(line => {
     const safeLine = line.trim() === "" ? " " : line;
     const parts = safeLine.split(/\*\*(.*?)\*\*/g);
     const textRuns = parts.map((part, index) => {
       if (part === "") return null;
-      return new TextRun({ text: part, bold: index % 2 !== 0 });
+      return new TextRun({ text: part, bold: index % 2 !== 0, size: fonteInfracao });
     }).filter(Boolean);
 
-    return new Paragraph({ 
-      children: textRuns.length > 0 ? textRuns : [new TextRun(" ")], 
-      alignment: AlignmentType.JUSTIFIED, 
-      spacing: { after: 60 } 
+    return new Paragraph({
+      children: textRuns.length > 0 ? textRuns : [new TextRun({ text: " ", size: fonteInfracao })],
+      alignment: AlignmentType.JUSTIFIED,
+      spacing: { after: 20 }
     });
   });
 
   const defaultMargin = { top: 40, bottom: 40, left: 80, right: 80 };
+
+  // Só com “Multa + Padronização”: última linha do quadro principal, colada aos Canais de
+  // atendimento (um quadro separado, com a linha em branco antes, empurrava o Word para 2 páginas).
+  const linhasPadronizacao = temPadronizacao(dados)
+    ? [
+        new TableRow({
+          children: [
+            new TableCell({
+              columnSpan: 3,
+              children: [
+                new Paragraph({ children: [new TextRun({ text: PADRONIZACAO_TITULO, bold: true })] }),
+                ...PADRONIZACAO_ITENS.map(([rotulo, texto]) => new Paragraph({
+                  children: [new TextRun({ text: `${rotulo} `, bold: true }), new TextRun(texto)],
+                  alignment: AlignmentType.JUSTIFIED,
+                })),
+              ],
+              margins: defaultMargin,
+            }),
+          ],
+        }),
+      ]
+    : [];
 
   const table1 = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -300,49 +351,27 @@ const buildInfracaoWord = async (dados) => {
             margins: defaultMargin,
           }),
         ],
-      })
+      }),
+      ...linhasPadronizacao,
     ],
   });
-
-  // Só com “Multa + Padronização”: quadro próprio entre o quadro principal e o Destinatário.
-  const tabelaPadronizacao = temPadronizacao(dados)
-    ? new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [
-          new TableRow({
-            children: [
-              new TableCell({
-                children: [
-                  new Paragraph({ children: [new TextRun({ text: PADRONIZACAO_TITULO, bold: true })] }),
-                  ...PADRONIZACAO_ITENS.map(([rotulo, texto]) => new Paragraph({
-                    children: [new TextRun({ text: `${rotulo} `, bold: true }), new TextRun(texto)],
-                    alignment: AlignmentType.JUSTIFIED,
-                  })),
-                ],
-                margins: defaultMargin,
-              }),
-            ],
-          }),
-        ],
-      })
-    : null;
 
   const table2 = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({
-        children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ children: [new TextRun({ text: "Destinatário: ", bold: true }), new TextRun(`${cliente}.`)] })], margins: defaultMargin })]
+        children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "Destinatário: ", bold: true }), new TextRun(`${cliente}.`)] })], margins: defaultMargin })]
       }),
       new TableRow({
         children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Endereço: ", bold: true }), new TextRun(endLogradouro)] })], margins: defaultMargin }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Localização: ", bold: true }), new TextRun(`${loc}.`)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "Endereço: ", bold: true }), new TextRun(endLogradouro)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "Localização: ", bold: true }), new TextRun(`${loc}.`)] })], margins: defaultMargin }),
         ]
       }),
       new TableRow({
         children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Auto de infração: ", bold: true }), new TextRun(numAutoInfracao)] })], margins: defaultMargin }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "Matricula: ", bold: true }), new TextRun(mat)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "Auto de infração: ", bold: true }), new TextRun(numAutoInfracao)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "Matricula: ", bold: true }), new TextRun(mat)] })], margins: defaultMargin }),
         ]
       }),
     ]
@@ -351,22 +380,22 @@ const buildInfracaoWord = async (dados) => {
   const table3 = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
-      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ children: [new TextRun({ text: "AVISO DE RECEBIMENTO - AR", bold: true })], alignment: AlignmentType.CENTER })], margins: defaultMargin })] }),
+      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "AVISO DE RECEBIMENTO - AR", bold: true })], alignment: AlignmentType.CENTER })], margins: defaultMargin })] }),
       new TableRow({
         children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "AUTO DE INFRAÇÃO: ", bold: true }), new TextRun(`${numAutoInfracao}.`)] })], margins: defaultMargin }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "MATRICULA: ", bold: true }), new TextRun(`${mat}.`)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "AUTO DE INFRAÇÃO: ", bold: true }), new TextRun(`${numAutoInfracao}.`)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "MATRICULA: ", bold: true }), new TextRun(`${mat}.`)] })], margins: defaultMargin }),
         ]
       }),
-      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ children: [new TextRun({ text: "NOME: ", bold: true }), new TextRun(`${cliente}.`)] })], margins: defaultMargin })] }),
+      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "NOME: ", bold: true }), new TextRun(`${cliente}.`)] })], margins: defaultMargin })] }),
       new TableRow({
         children: [
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "ENDEREÇO: ", bold: true }), new TextRun(`${endLogradouro}.`)] })], margins: defaultMargin }),
-          new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "LOCALIZAÇÃO: ", bold: true }), new TextRun(`${loc}.`)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "ENDEREÇO: ", bold: true }), new TextRun(`${endLogradouro}.`)] })], margins: defaultMargin }),
+          new TableCell({ children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "LOCALIZAÇÃO: ", bold: true }), new TextRun(`${loc}.`)] })], margins: defaultMargin }),
         ]
       }),
-      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ children: [new TextRun({ text: "TENTATIVAS: ", bold: true }), new TextRun("1ª ___ / ___ / _______. - 2ª___ / ___ / _______.   - 3ª  ___ / ___ / _______.")] })], margins: { top: 80, bottom: 80, left: 80, right: 80 } })] }),
-      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ children: [new TextRun({ text: "NOME LEGÍVEL DO RECEBEDOR:", bold: true })] })], margins: { top: 200, bottom: 50, left: 80, right: 80 } })] }),
+      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "TENTATIVAS: ", bold: true }), new TextRun("1ª ___ / ___ / _______. - 2ª___ / ___ / _______.   - 3ª  ___ / ___ / _______.")] })], margins: { top: 80, bottom: 80, left: 80, right: 80 } })] }),
+      new TableRow({ children: [new TableCell({ columnSpan: 2, children: [new Paragraph({ keepNext: true, children: [new TextRun({ text: "NOME LEGÍVEL DO RECEBEDOR:", bold: true })] })], margins: { top: 200, bottom: 50, left: 80, right: 80 } })] }),
       new TableRow({
         children: [
           new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: "DOCUMENTO:", bold: true })] })], margins: { top: 150, bottom: 50, left: 80, right: 80 } }),
@@ -380,17 +409,14 @@ const buildInfracaoWord = async (dados) => {
     styles: { default: { document: { run: { font: "Arial", size: 20 } }, paragraph: { spacing: { after: 0 } } } },
     sections: [
       {
-        properties: { page: { margin: { top: 1000, left: 1133, bottom: 1000, right: 1133 } } },
+        properties: { page: { margin: { top: 720, left: 1133, bottom: 720, right: 1133 } } },
         children: [
           headerTable,
-          new Paragraph({ children: [new TextRun({ text: `Auto de Infração nº ${numAutoInfracao}`, bold: true, underline: {} })], alignment: AlignmentType.CENTER, spacing: { before: 150, after: 150 } }),
+          new Paragraph({ children: [new TextRun({ text: `Auto de Infração nº ${numAutoInfracao}`, bold: true, underline: {} })], alignment: AlignmentType.CENTER, spacing: { before: 100, after: 100 } }),
           table1,
-          new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } }),
-          ...(tabelaPadronizacao
-            ? [tabelaPadronizacao, new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } })]
-            : []),
+          espacoEntreQuadros(),
           table2,
-          new Paragraph({ children: [new TextRun(" ")], spacing: { before: 50, after: 50 } }), 
+          espacoEntreQuadros(true),
           table3,
         ],
       },
@@ -543,6 +569,21 @@ const desenharAutoInfracao = (doc, dados, fonteInfracao, dataStr, horaStr) => {
   doc.font("Helvetica-Bold").text("Canais de atendimento: ", 40, yCanais, { continued: true })
      .font("Helvetica").text(CANAL_CENTRO);
   CANAIS_ATENDIMENTO.forEach((linha) => doc.text(linha, 40, doc.y));
+
+  // Só com “Multa + Padronização”: último bloco do quadro principal, colado aos Canais.
+  if (temPadronizacao(dados)) {
+    const larguraTexto = 515;
+    const alturaPadronizacao = 2 +
+      doc.font("Helvetica-Bold").fontSize(8.5).heightOfString(PADRONIZACAO_TITULO, { width: larguraTexto }) +
+      PADRONIZACAO_ITENS.reduce((total, [rotulo, texto]) =>
+        total + doc.font("Helvetica").heightOfString(`${rotulo} ${texto}`, { width: larguraTexto, lineGap: 1 }), 0);
+    const yPadronizacao = abrirBloco(alturaPadronizacao);
+    doc.font("Helvetica-Bold").fontSize(8.5).text(PADRONIZACAO_TITULO, 40, yPadronizacao, { width: larguraTexto });
+    PADRONIZACAO_ITENS.forEach(([rotulo, texto]) => {
+      doc.font("Helvetica-Bold").text(`${rotulo} `, 40, doc.y, { continued: true, width: larguraTexto, align: "justify", lineGap: 1 })
+         .font("Helvetica").text(texto, { width: larguraTexto, align: "justify", lineGap: 1 });
+    });
+  }
   const fimDoQuadro = doc.y + dynamicPad;
 
   doc.removeListener("pageAdded", aoMudarDePagina);
@@ -565,27 +606,6 @@ const desenharAutoInfracao = (doc, dados, fonteInfracao, dataStr, horaStr) => {
   };
 
   doc.y = fimDoQuadro + 15;
-
-  // --- 3b. INFORMAÇÕES PARA PADRONIZAÇÃO (só com “Multa + Padronização”) ---
-  if (temPadronizacao(dados)) {
-    const larguraTexto = 515;
-    doc.font("Helvetica").fontSize(8.5);
-    const alturaPadronizacao = dynamicPad * 2 + 2 +
-      doc.font("Helvetica-Bold").heightOfString(PADRONIZACAO_TITULO, { width: larguraTexto }) +
-      PADRONIZACAO_ITENS.reduce((total, [rotulo, texto]) =>
-        total + doc.font("Helvetica").heightOfString(`${rotulo} ${texto}`, { width: larguraTexto, lineGap: 1 }), 0);
-    manterJunto(alturaPadronizacao);
-    const yPadronizacao = doc.y;
-
-    doc.font("Helvetica-Bold").fontSize(8.5).text(PADRONIZACAO_TITULO, 40, yPadronizacao + dynamicPad, { width: larguraTexto });
-    PADRONIZACAO_ITENS.forEach(([rotulo, texto]) => {
-      doc.font("Helvetica-Bold").text(`${rotulo} `, 40, doc.y, { continued: true, width: larguraTexto, align: "justify", lineGap: 1 })
-         .font("Helvetica").text(texto, { width: larguraTexto, align: "justify", lineGap: 1 });
-    });
-    const fimPadronizacao = doc.y + dynamicPad;
-    doc.rect(35, yPadronizacao, 525, fimPadronizacao - yPadronizacao).stroke();
-    doc.y = fimPadronizacao + 15;
-  }
 
   // --- 4. DESTINATÁRIO (Tabela Estruturada) ---
   manterJunto(rowH * 3);
