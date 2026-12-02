@@ -175,7 +175,7 @@ Notificacao-CAJ
     ├── src
     │   ├── controllers    # Camada HTTP e validação de payload
     │   ├── db             # Conexão com o Postgres e schema da tabela de usuários
-    │   ├── middlewares    # Autenticação (JWT), checagem de administrador e limite de tentativas de login
+    │   ├── middlewares    # Autenticação (JWT), checagem de administrador e limites de requisições
     │   ├── routes         # Rotas Express (/api/*)
     │   ├── services       # Regras de negócio (IA, documentos, usuários, autenticação)
     │   ├── utils          # Tratamento de dados brutos

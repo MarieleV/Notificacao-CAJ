@@ -1,12 +1,18 @@
 // src/middlewares/limiteLogin.js
-const { rateLimit } = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
-// Limite de tentativas de login por IP (PA-28): impede testar senhas sem parar.
+// Limite de tentativas de login (PA-28, ajustado no PA-31): impede testar senhas sem parar.
 // Só as tentativas que falham contam; quem acerta a senha não é bloqueado.
+// A contagem é por IP + usuário: no escritório da CAJ todos saem para a internet com o
+// mesmo IP, e contar só por IP faria os erros de uma pessoa bloquearem o login de todas.
 // Na Vercel, cada instância da função conta separadamente (a contagem fica na memória),
 // então o limite é aproximado. Para um limite exato, a contagem teria de ficar no banco.
 const JANELA_MINUTOS = 15;
 const MAX_TENTATIVAS_ERRADAS = 10;
+
+// Mesmo formato em que o login é guardado (userService): sem espaços nas pontas e em minúsculas.
+const usuarioDaRequisicao = (req) =>
+  String((req.body && req.body.usuario) || "").trim().toLowerCase().slice(0, 50);
 
 const limiteLogin = rateLimit({
   windowMs: JANELA_MINUTOS * 60 * 1000,
@@ -14,6 +20,7 @@ const limiteLogin = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${usuarioDaRequisicao(req)}`,
   // Fora da Vercel o X-Forwarded-For é ignorado de propósito (trust proxy desligado, src/index.js);
   // sem isto, a biblioteca escreve um aviso no console quando alguém manda esse cabeçalho.
   validate: { xForwardedForHeader: Boolean(process.env.VERCEL) },
