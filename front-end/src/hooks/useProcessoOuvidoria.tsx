@@ -488,6 +488,15 @@ export function useProcessoOuvidoria() {
       }
     }
 
+    // Origem "Ouvidoria CAJ" em Leitura, Serviço (voluntário e involuntário) e Violação de Corte:
+    // usa o mesmo texto do Recurso e troca só o cabeçalho (as três primeiras linhas).
+    if (tipoManifestacao === "Ouvidoria Interna" && isRecursoLSTC) {
+      tpl = tpl.replace(
+        /^\*\*Recurso (?:protocolo|prot\.) [^\n]*\*\*\n\*\*Morador(?: cadastrado)?:\*\* [^\n]*\n\*\*Matrícula:\*\* [^\n]*/,
+        `À Ouvidoria\n\n**Protocolo ${tplProc}**\n**Morador cadastrado:** ${tplMorador}\n**Matrícula:** ${tplMatricula}`
+      );
+    }
+
     if (decisao === "parcial") {
       tpl += `\n\n**<adicionar fato novo ao processo>**`;
     }
