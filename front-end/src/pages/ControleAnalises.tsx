@@ -96,7 +96,7 @@ function ControleAnalisesConteudo() {
       {/* ─── CABEÇALHO ─── */}
       <PageHeader
         icon={Clock}
-        title="Análises Vencidas"
+        title="Análises Pendentes"
         description="Gestão de prazos e priorização de serviços"
         actions={<Button variant="ghost-danger" icon={Eraser} onClick={hook.limparTela}>Limpar tela</Button>}
       />

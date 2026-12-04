@@ -172,7 +172,7 @@ export function Layout() {
           <NavItem 
             to="/controle-analises" 
             icon={Clock} 
-            title="Análises Vencidas" 
+            title="Análises Pendentes" 
             subtitle="Controle de Prazos" 
             isCollapsed={isCollapsed}
           />

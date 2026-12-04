@@ -1,5 +1,5 @@
 // front-end/src/components/shared/FiltroMatriculaLote.tsx
-// Bloco "Análises Vencidas" + campo de Matrícula com navegação por caso,
+// Bloco "Análises Pendentes" + campo de Matrícula com navegação por caso,
 // reaproveitado nas telas de Multas e Resposta de Defesa.
 import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, RefreshCw, Search, UserCheck } from "lucide-react";
 import { Button, buttonClass, FeedbackModal, inputClass, labelClass } from "./ui";
@@ -26,12 +26,12 @@ export function FiltroMatriculaLote({ filtro, idPrefix }: Props) {
         />
       )}
 
-      {/* Painel: Análises Vencidas */}
+      {/* Painel: Análises Pendentes */}
       <div className={`mb-4 bg-brand-subtle border rounded-md flex flex-col transition-colors overflow-hidden ${filtro.origemCasos ? "border-success-line" : "border-brand-line"}`}>
         <div className="p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold text-ink text-sm flex items-center gap-2 mb-0.5">
-              <FileText size={15} className="text-brand flex-shrink-0" /> <span>Análises Vencidas</span>
+              <FileText size={15} className="text-brand flex-shrink-0" /> <span>Análises Pendentes</span>
             </h3>
             <p className="text-xs text-ink-muted"><span>Puxe os dados filtrados da tela Controle de Análises.</span></p>
           </div>
