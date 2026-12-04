@@ -113,7 +113,7 @@ function RedatorNotificacaoConteudo() {
               fileLoading={hook.fileLoading} 
               fileName={hook.fileNameResp} 
               onImport={hook.importarDoControleAnalises}
-              title="2. Análises Vencidas"
+              title="2. Análises Pendentes"
               subtitle="Puxe os dados filtrados da tela Controle de Análises."
               inputId="upload-base-resp"
               compact={true}

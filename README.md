@@ -57,7 +57,7 @@ Plataforma <i>full-stack</i> desenvolvida para a <b>Companhia Águas de Joinvill
       <p>Calculadora de diferenças de faturamento de água e esgoto: compara, mês a mês, os valores corretos (calculados fora do sistema e digitados) com os cobrados, apura a diferença a cobrar ou a restituir e gera os laudos de apuração.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>Análises Vencidas</h3>
+      <h3>Análises Pendentes</h3>
       <p>Cruza os relatórios OP00002, 989 Cliente e 989 CAJ do Sansys para mostrar as análises vencidas, os dias de atraso em dias úteis e os casos já padronizados.</p>
     </td>
   </tr>

@@ -20,7 +20,7 @@ O sistema:
 | Redigir Notificação | `/` | Seleciona códigos de infração, busca dados do cliente, gera o texto com IA e exporta o Auto de Infração |
 | Retorno de Defesa | `/resposta-defesa` | Preenche um template de resposta a defesa prévia e exporta o parecer |
 | Tabela de Multas | `/multas` | Calculadora de diferenças de faturamento (água e esgoto) e emissão de laudos |
-| Análises Vencidas | `/controle-analises` | Cruza três planilhas e mostra prazos vencidos e casos padronizados |
+| Análises Pendentes | `/controle-analises` | Cruza três planilhas e mostra prazos vencidos e casos padronizados |
 | Ouvidoria e Recursos | `/ouvidoria` | Árvore de decisão que gera o parecer de recurso, com guia de tratativas no Sansys |
 | Usuários (só administradores) | `/usuarios` | Cadastro de usuários, perfis, ativação e redefinição de senha |
 
@@ -293,7 +293,7 @@ Só tipos que regem o fluxo da Ouvidoria:
 - **Dias úteis:** `isNonBusinessDay`, `addBusinessDays` e `businessDaysBetween` descartam sábados, domingos e as datas de um `Set` com feriados e emendas, de 30/08/2025 a 31/12/2027. Fora desse período só se descontam fins de semana. **A lista precisa ser atualizada todo ano**, incluindo as datas do ano seguinte em `FERIADOS_E_FDS`.
 - **Faixa da lista de feriados:** `FERIADOS_INICIO` e `FERIADOS_FIM` são calculados a partir da própria lista. `foraDaFaixaDeFeriados(...datas)` indica se alguma data sai da faixa, e `avisoForaDaFaixaDeFeriados` dá o texto do aviso. Os avisos aparecem:
   - na **Calculadora de dias úteis** (Retorno de Defesa e Ouvidoria), quando a data inicial ou a final saem da faixa;
-  - em **Análises Vencidas**, com a quantidade de análises cujo período (abertura até hoje) sai da faixa;
+  - em **Análises Pendentes**, com a quantidade de análises cujo período (abertura até hoje) sai da faixa;
   - numa faixa amarela no topo de todas as telas (`avisoFimDaListaDeFeriados`, no `Layout`), a partir de 120 dias antes do fim da lista e depois que ela acaba, porque os prazos de 60 dias úteis contam a partir de hoje.
 - “Hoje” vem do relógio do computador do usuário.
 - **Conversão:** `parseFullDate` (`DD/MM/AAAA`, validando o calendário), `formatFullDate`, `labelFullDate`, `parseMonthYear` (`MM/AAAA`), `formatMonthYear` e `labelMonth`.
@@ -358,7 +358,7 @@ O título de cada tela (`PageHeader`) é igual ao rótulo do menu; a descrição
 | Redigir Notificação | Assistente de IA | Assistente de redação jurídica com inteligência artificial |
 | Retorno de Defesa | Pareceres de Resposta | Respostas a defesas com base no código de infração |
 | Tabela de Multas | Cálculo e Referência | Apuração do valor correto vs. cobrado |
-| Análises Vencidas | Controle de Prazos | Gestão de prazos e priorização de serviços |
+| Análises Pendentes | Controle de Prazos | Gestão de prazos e priorização de serviços |
 | Ouvidoria e Recursos | Análise de Processos | Pareceres de recursos e manifestações de ouvidoria |
 | Usuários (só administradores) | Cadastro e Acessos | Cadastre quem pode acessar o sistema e defina os perfis de acesso. |
 
@@ -395,7 +395,7 @@ Hook genérico que se comporta como `useState`, mas lê o valor inicial do `sess
 | Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, texto gerado, parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, origem, responsável, matrícula e dados do cliente) | Modo preview/edição |
 | Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência; filtro de matrícula (mesmos campos da Defesa) | Textos dos laudos |
 | Ouvidoria | `sessionStorage` (`ouv_*`, mais de 40 chaves) | Fluxo, campos do processo, variáveis dos templates, opções da guia Sansys, calculadora de prazos | Etapa e **texto gerado** |
-| Análises Vencidas | `localStorage` (`@ControleAnalises:state`) | Nomes dos arquivos, resultados processados, filtros e ordenação | Planilhas brutas (só em memória); lista filtrada (recalculada a partir dos resultados e dos filtros) |
+| Análises Pendentes | `localStorage` (`@ControleAnalises:state`) | Nomes dos arquivos, resultados processados, filtros e ordenação | Planilhas brutas (só em memória); lista filtrada (recalculada a partir dos resultados e dos filtros) |
 | Sessão (todas as telas) | `localStorage` (`caj_auth_token`, `caj_auth_user`) | Token JWT e dados públicos do usuário logado (id, login, nome, perfil) | – |
 
 Consequências práticas: ao recarregar a página, o Controle de Análises mantém a tabela de resultados, mas exige novo upload das planilhas para reprocessar; a Ouvidoria mantém os campos preenchidos, mas o texto gerado se perde.
@@ -517,7 +517,7 @@ Cartão centralizado, fora da barra lateral, com logo, campos **Usuário** e **S
 Se o usuário ainda não cadastrou a chave do Gemini, um aviso no topo indica onde cadastrar: **Minha chave do Gemini**, no ícone ✨ do rodapé da barra lateral. Sem chave, a geração com IA responde com essa mesma orientação; o código 20012 sozinho, que não usa IA, gera normalmente.
 
 1. **Seleção de Códigos de Infração.** Lista suspensa com busca por código, título ou categoria, seleção múltipla, etiquetas coloridas por categoria e botão **Confirmar Seleção**. Os códigos escolhidos aparecem como etiquetas removíveis. Um seletor alterna entre **Apenas Multa** e **Multa + Padronização**.
-2. **Dados da Notificação.** Dois cartões de carga: **Base de Dados do Cliente** (planilha para busca por matrícula) e **Análises Vencidas** (importa do Controle de Análises ou carrega uma planilha). Com um lote carregado, o operador escolhe o responsável e navega entre os casos dele (anterior e próximo, com contagem). Em seguida preenche: matrícula (botão **Buscar**, que preenche nome, endereço, bairro, CEP, localização, categoria e hidrômetro), data da constatação (máscara `DD/MM/AAAA`), protocolo, funcionário (lista pesquisavel, grava “Nome (Mat. N)”), equipe e, só para o código 20012, os meses sem acesso. O botão **Gerar** só libera com os campos obrigatórios preenchidos.
+2. **Dados da Notificação.** Dois cartões de carga: **Base de Dados do Cliente** (planilha para busca por matrícula) e **Análises Pendentes** (importa do Controle de Análises ou carrega uma planilha). Com um lote carregado, o operador escolhe o responsável e navega entre os casos dele (anterior e próximo, com contagem). Em seguida preenche: matrícula (botão **Buscar**, que preenche nome, endereço, bairro, CEP, localização, categoria e hidrômetro), data da constatação (máscara `DD/MM/AAAA`), protocolo, funcionário (lista pesquisavel, grava “Nome (Mat. N)”), equipe e, só para o código 20012, os meses sem acesso. O botão **Gerar** só libera com os campos obrigatórios preenchidos.
 3. **Revisão e Edição do Texto.** O texto aparece formatado (negrito e marcadores em destaque); clicar nele abre o modo de edição, e sair do campo volta à pré-visualização. Há botões para alternar o modo e **Copiar Texto**.
 4. **Exportação e Entrega.** Campo do nº do Auto de Infração e botões **PDF** e **Word**, desabilitados enquanto o número não for informado. Se o texto foi gerado com **Multa + Padronização**, o Word e o PDF levam o quadro **Informações para padronização da ligação de água** (seção 5.4); com **Apenas Multa**, não. Vale a penalidade usada **na hora de gerar** o texto (`redator_varianteGerada`, no `sessionStorage`), e não a marcada no momento do download, para que trocar a opção depois de gerar não produza um documento com o texto de uma penalidade e o quadro da outra. Para mudar a penalidade, gere o texto de novo.
 
@@ -541,7 +541,7 @@ Acima dos blocos numerados fica o **Filtro de Matrícula** (seção 10.6), para 
 
 **Fórmulas usadas pela tela:** total correto = valor correto + serviço correto; total cobrado = valor cobrado + serviço cobrado; diferença = total correto − total cobrado (valor positivo: cobrar do cliente; negativo: devolver); volume recuperado = consumo regular − consumo irregular. Os valores corretos são calculados fora do sistema e digitados.
 
-### 12.4. Análises Vencidas (`ControleAnalises`)
+### 12.4. Análises Pendentes (`ControleAnalises`)
 
 1. **Importação de Relatórios.** Três campos de upload (`.csv`, `.xlsx` ou `.xls`): Relatório **OP00002** (obrigatório), **989 Cliente** e **989 CAJ**. O botão de processamento só habilita com a OP00002 carregada.
 2. **Indicadores e Monitoramento Detalhado.** Cartões com o total de análises, as padronizadas e as vencidas, mais um quarto indicador, e uma barra de proporção. A tabela lista todas as análises, da mais atrasada para a mais recente, com filtros (busca global, código, status do cliente, situação da OS, responsável, situação) e ordenação clicável nas colunas: data de abertura, código, matrícula, status do cliente, status da CAJ, situação da OS, padronizado, dias transcorridos, dias de atraso, situação e funcionário.
@@ -728,7 +728,7 @@ Nenhum item aberto.
 | PA-03 | A opção **Violação de Corte** foi retirada de “Não é recurso”, que não tinha template e gerava só o marcador `[COLE AQUI A VERSÃO PARA VIOLAÇÃO DE CORTE QUANDO NÃO FOR RECURSO]`. Uma sessão antiga com essa combinação volta para leitura. Se a CAJ criar o texto para esse caso, basta devolver a opção e incluir o template |
 | PA-04 | Textos dos templates da Ouvidoria corrigidos: “bem civil da” → “bem como da”, “proferida Pelo Prestador” → “proferida pelo Prestador” e “regularly” → “regularmente” |
 | PA-05 | Datas de abertura ilegíveis não viram mais 0 dia útil “No Prazo”: a análise fica como **Data inválida**, sem cálculo de prazo, com aviso na tela, filtro próprio e ordenação no fim da lista (seção 12.4). O “+1” no atraso foi confirmado pela CAJ como regra de negócio |
-| PA-06 | A faixa da lista de feriados (`FERIADOS_INICIO` a `FERIADOS_FIM`) é calculada da própria lista, e o sistema avisa quando um cálculo sai dela: na Calculadora de dias úteis, em Análises Vencidas e numa faixa no topo das telas a partir de 120 dias antes do fim da lista (seção 7.1). Continua sendo preciso **atualizar a lista todo ano**; a de 2028 deve entrar até o fim de 2027 |
+| PA-06 | A faixa da lista de feriados (`FERIADOS_INICIO` a `FERIADOS_FIM`) é calculada da própria lista, e o sistema avisa quando um cálculo sai dela: na Calculadora de dias úteis, em Análises Pendentes e numa faixa no topo das telas a partir de 120 dias antes do fim da lista (seção 7.1). Continua sendo preciso **atualizar a lista todo ano**; a de 2028 deve entrar até o fim de 2027 |
 | PA-07 | Regra única para o vermelho: `[EDIÇÃO PECULIAR]` e `<adicionar fato novo ao processo>` saem em vermelho no Word, no PDF (antes só o segundo) e na pré-visualização da Ouvidoria (antes só o primeiro), pela lista `RED_MARKERS` |
 | PA-08 | A regra de negrito de linha inteira (`isFullBoldLine`, no `documentService`) reconhece qualquer item numerado com dois dígitos (`\d{2}\.`), numerais romanos de `I` a `XXXIX` (antes só de `I` a `V`) com travessão e, com hífen comum, só títulos em maiúsculas (`VI - CONCLUSÃO`), para não pôr em negrito os incisos citados da resolução (`V - Derivação do ramal...`) |
 | PA-09 | A URL da API vem de `VITE_API_URL` e fica só em `auth.ts`; `CATEGORY_COLORS` fica só em `services/categorias.ts`; as funções `exportarParecerWord/PDF` e o tipo `ExportarParecerPayload` ficam só em `api.ts`, usados pela Ouvidoria e pelo Retorno de Defesa (o `ExportPayload` de `defesas.ts` foi removido) |
