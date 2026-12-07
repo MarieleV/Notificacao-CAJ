@@ -1,6 +1,6 @@
 # Documentação Técnica: Sistema de Gestão e Notificações CAJ
 
-*Repositório Notificacao-CAJ · Companhia Águas de Joinville · elaborada a partir da análise do código-fonte (outubro/2026) e atualizada em novembro/2026*
+*Repositório Notificacao-CAJ · Companhia Águas de Joinville · elaborada a partir da análise do código-fonte (outubro/2026) e atualizada em dezembro/2026*
 
 ## 1. Visão geral
 
@@ -698,6 +698,7 @@ O Vite define o alias `@` para `src`.
 - Sem `ENCRYPTION_KEY`, ninguém consegue salvar a chave do Gemini. Em bancos criados antes desta versão, rode no SQL Editor do Supabase: `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS gemini_api_key_enc TEXT;`
 - Sem `DATABASE_URL` e `JWT_SECRET`, ninguém consegue fazer login.
 - Publicação: dois projetos na Vercel, um para cada pasta. O back-end usa o `vercel.json` existente e precisa das variáveis de ambiente da seção 5.7.
+- Está planejada a mudança para um servidor interno da CAJ, com Docker e dados vindos direto do Sansys (seção 19).
 
 ## 17. Pontos de atenção e dívida técnica
 
@@ -779,3 +780,91 @@ Continuam abertos nas seções 17.1 a 17.3 pelo que falta.
 | **K1** | Fator de complexidade do esgoto, por atividade do imóvel |
 | **OP00002, 989** | Relatórios do Sansys usados no Controle de Análises |
 | **Cód. 426, 3773, 10024/10082, 1073/1170** | Códigos de serviço usados na guia de tratativas da Ouvidoria (prorrogação, encerramento, alteração de fatura e contato ativo) |
+
+## 19. Evolução planejada: Docker, servidor interno e dados do Sansys
+
+**Situação em dezembro/2026: planejado, ainda não implementado.** Esta seção descreve o que falta fazer. As demais descrevem o sistema como ele é hoje.
+
+> Este arquivo está num repositório público. Não registre aqui endereços internos, usuários, senhas, tokens nem a estrutura do banco do Sansys.
+
+### 19.1. Objetivo
+
+1. Trocar o upload das planilhas do Sansys por consultas diretas à **réplica** do banco (PostgreSQL), só para leitura.
+2. Hospedar o sistema num **servidor interno da CAJ**, com Docker. A réplica só responde na rede interna, e a Vercel não a alcança.
+
+O sistema já usa PostgreSQL para os usuários (seção 5.6), então não há troca de tecnologia de banco. Serão **duas conexões separadas**: a do banco do sistema (leitura e escrita) e a da réplica do Sansys (só leitura).
+
+```
+Navegador ──► Nginx (site + /api) ──► Back-end (Node) ──┬──► PostgreSQL do sistema (usuários)
+                                                        ├──► Réplica do Sansys (só leitura)
+                                                        └──► Google Gemini (internet)
+```
+
+Nginx, back-end e PostgreSQL do sistema rodam em contêineres. A réplica continua sob responsabilidade da TI.
+
+### 19.2. Etapa 1: Docker
+
+Não depende da rede da CAJ. Pode ser feita e testada em qualquer computador com Docker.
+
+- [ ] **Back-end:** criar o `Dockerfile` de `backend-caj`, incluindo a pasta `public` (logo do Word e do PDF) e o fuso `America/Sao_Paulo`.
+- [ ] **Front-end:** criar o `Dockerfile` de `front-end`, que gera o build e o entrega pelo Nginx. O `VITE_API_URL` é gravado no build; usar `/api`, com o Nginx repassando as chamadas ao back-end.
+- [ ] **`docker-compose.yml`:** subir site, back-end e PostgreSQL, com volume para os dados do banco. Só o Nginx deve ficar acessível de fora.
+- [ ] **`.dockerignore`** nas duas pastas, para que `.env` e `node_modules` não entrem nas imagens.
+- [ ] **SSL do banco (`src/db/pool.js`):** hoje o SSL só é desligado para `localhost` e `127.0.0.1`, o que impede a conexão com o contêiner do banco. Passar a controlar por variável de ambiente, mantendo o comportamento atual quando ela não existir.
+- [ ] **IP dos usuários (`src/index.js`, `limiteLogin.js` e `limiteApi.js`):** hoje o back-end só confia no proxy quando existe a variável `VERCEL`. Atrás do Nginx, todos os usuários pareceriam ter o mesmo IP. Criar uma variável própria para isso.
+- [ ] **Tempo limite do Nginx:** ajustar para a geração com IA, que pode fazer novas tentativas (seção 5.3).
+- [ ] **Documentar** as variáveis novas nos `.env.example` e o passo a passo na seção 16.
+
+**Pronto quando:** `docker compose up` subir o sistema, o login funcionar com um usuário criado pelo `criar-admin`, o Word e o PDF saírem com o logo e a versão da Vercel continuar funcionando.
+
+### 19.3. Etapa 2: consultas ao Sansys
+
+O código pode ser escrito com dados fictícios. O teste real depende da rede da CAJ e da liberação da TI.
+
+| Planilha atual | Consulta | Usada em |
+| --- | --- | --- |
+| OP00002 | `analises-em-aberto.sql` | Análises Pendentes |
+| 344v3setor | `padronizacoes-executadas.sql` | Análises Pendentes |
+| 989 Status Cliente | `padronizacoes-em-andamento.sql` | Análises Pendentes |
+| Base de Dados do Cliente (075) | `cliente-por-matricula.sql` | Redigir Notificação, Retorno de Defesa e Tabela de Multas |
+
+As consultas já estão escritas, na branch `feature/consultas-sansys`, que fica **só no repositório interno (Gitea)**. Foram testadas apenas com dados fictícios.
+
+- [ ] **Validar as consultas** na réplica e comparar com planilhas do mesmo período.
+- [ ] **Segunda conexão:** pool próprio, com variáveis próprias, sessão somente leitura, poucas conexões e limite de tempo por consulta.
+- [ ] **Rotas na API:** uma para as análises e outra para o cliente por matrícula, só para usuários logados e com parâmetros separados do texto SQL, para evitar injeção de SQL.
+- [ ] **Análises Pendentes:** botão **Buscar do Sansys**, reaproveitando as regras de prazo e de padronização que já existem no front-end.
+- [ ] **Busca por matrícula:** consultar um cliente por vez, sem baixar a base inteira e sem trazer CPF, telefone ou e-mail.
+- [ ] **Datas:** o banco não devolve `DD/MM/AAAA`, o formato que a tela espera. Converter antes de calcular os prazos, senão as análises ficam como **Data inválida**.
+- [ ] **Planilhas:** manter o upload como alternativa até a equipe validar os resultados.
+- [ ] **Falhas:** se a réplica não responder, mostrar uma mensagem clara e deixar o resto do sistema funcionando.
+
+**Pronto quando:** os resultados de Análises Pendentes forem iguais pela planilha e pelo botão, no mesmo dia.
+
+### 19.4. Etapa 3: implantação no servidor da CAJ
+
+- [ ] **Usuários:** copiar a tabela `usuarios` do Supabase para o novo banco. As senhas continuam valendo. Manter a mesma `ENCRYPTION_KEY`, senão cada usuário terá de cadastrar de novo a chave do Gemini.
+- [ ] **HTTPS:** necessário para proteger o login e para os botões de copiar, que o navegador bloqueia em endereços `http://` que não sejam `localhost`.
+- [ ] **Configuração:** criar o `.env` direto no servidor e definir `CORS_ORIGINS` com o endereço novo.
+- [ ] **Backup:** definir quem faz o backup do banco de usuários, com que frequência, e testar a restauração.
+- [ ] **Desligar a Vercel e o Supabase** só depois de a equipe validar o sistema no endereço novo.
+
+### 19.5. Pendências e decisões
+
+| Assunto | Com quem | Situação |
+| --- | --- | --- |
+| Liberar o acesso do computador de desenvolvimento à réplica | TI | Aguardando |
+| Confirmar se o usuário da réplica é somente leitura | TI | Aguardando |
+| Qual programação vale quando a ordem tem mais de uma (hoje a consulta usa a última) | TI | Aguardando |
+| Servidor: sistema operacional, Docker, acesso à réplica e saída para a internet (Gemini) | TI | Aguardando |
+| Endereço do sistema, HTTPS e backup | TI | Aguardando |
+| Regra de “padronizada”: a seção 12.4 diz que status pendente, programado ou para reprogramar no 989 **impede** a marcação; no código (`useControleAnalises.ts`), esses status **marcam** a análise como padronizada. Qual é a certa? | Usuários | Confirmar antes da etapa 2 |
+| Uma padronização executada anos antes da análise ainda conta como “padronizada”? | Usuários | Aguardando |
+| A Base de Dados do Cliente usada hoje é o próprio 075 ou uma planilha ajustada? | Equipe | Aguardando |
+| Nome na notificação: morador (como hoje) ou proprietário? | Equipe | Aguardando |
+| Levar o banco de usuários do Supabase para o servidor da CAJ | Equipe | Recomendado, a decidir |
+| Tornar o repositório do GitHub privado, ou deixar de usá-lo neste projeto | Equipe | A decidir **antes** de juntar a branch `feature/consultas-sansys` à `develop` |
+
+### 19.6. Alternativa descartada: API Gensys
+
+Antes da consulta direta, foi testada uma API interna que entrega os mesmos relatórios. Ela foi descartada em dezembro/2026. Nos testes, as listas paravam em 1000 registros, sem aviso, e o 344 e o 075 eram lentos ou falhavam. O script de teste ficou na branch `feature/teste-api-gensys`.
