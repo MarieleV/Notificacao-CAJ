@@ -1,6 +1,6 @@
 # Documentação Técnica: Sistema de Gestão e Notificações CAJ
 
-*Repositório Notificacao-CAJ · Companhia Águas de Joinville · elaborada a partir da análise do código-fonte (outubro/2026) e atualizada em novembro/2026*
+*Repositório Notificacao-CAJ · Companhia Águas de Joinville · elaborada a partir da análise do código-fonte (outubro/2026) e atualizada em dezembro/2026*
 
 ## 1. Visão geral
 
@@ -105,11 +105,13 @@ O `package.json` do front-end veio de um template do Figma Make. As bibliotecas 
 
 ```
 Notificacao-CAJ
+├─ docker-compose.yml · .env.example   sobe o sistema completo com Docker (seção 16)
 ├─ backend-caj
 │  ├─ public/logo-docx-vale.jpg        logo usado nos documentos
 │  ├─ scripts/criar-admin.js           cria a tabela de usuários e o primeiro admin
 │  ├─ src
 │  │  ├─ index.js                      entrada do Express
+│  │  ├─ config/proxy.js               quantos proxies a API aceita como confiáveis
 │  │  ├─ routes/indexRoutes.js         rotas /api/*
 │  │  ├─ middlewares/authMiddleware.js requireAuth e requireAdmin
 │  │  ├─ middlewares/limiteLogin.js    limite de tentativas de login (PA-28 e PA-31)
@@ -119,9 +121,9 @@ Notificacao-CAJ
 │  │  ├─ db/                           pool.js (conexão) e schema.sql (tabela usuarios)
 │  │  ├─ data/funcionarios.js          lista de funcionários (entregue só a usuários logados)
 │  │  └─ utils/                      crypto.js (cifra a chave do Gemini)
-│  ├─ .env.example · vercel.json · package.json
+│  ├─ .env.example · vercel.json · package.json · Dockerfile · .dockerignore
 └─ front-end
-   ├─ index.html · vite.config.ts · package.json · .env.example
+   ├─ index.html · vite.config.ts · package.json · .env.example · Dockerfile · .dockerignore · nginx.conf
    ├─ public/logo.resolucao.boa.(png|jpg)
    └─ src
       ├─ main.tsx · App.tsx
@@ -236,7 +238,7 @@ No Word, o mesmo objetivo de caber numa folha é buscado de outro jeito, porque 
 
 ### 5.7. Deploy
 
-O `vercel.json` usa `@vercel/node` com `src/index.js` como entrada, roteia todas as requisições para ele e inclui a pasta `public` no pacote. O CORS é aplicado só pelo Express. O back-end lê as variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `ENCRYPTION_KEY`, `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA` (opcionais), `CORS_ORIGINS` e `PORT` (modelo em `.env.example`). Na Vercel, elas são cadastradas em *Settings → Environment Variables*. O `.env` local está no `.gitignore`.
+O `vercel.json` usa `@vercel/node` com `src/index.js` como entrada, roteia todas as requisições para ele e inclui a pasta `public` no pacote. O CORS é aplicado só pelo Express. O back-end lê as variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `ENCRYPTION_KEY`, `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA` (opcionais), `CORS_ORIGINS`, `PORT`, `DATABASE_SSL` e `TRUST_PROXY` (modelo em `.env.example`). As duas últimas são opcionais e não precisam ser cadastradas na Vercel: sem elas, o SSL só fica desligado para o banco local e a API confia em 1 proxy na Vercel e em nenhum fora dela (`config/proxy.js`). Na Vercel, elas são cadastradas em *Settings → Environment Variables*. O `.env` local está no `.gitignore`.
 
 ## 6. Camada de serviços do front-end (`src/services`)
 
@@ -560,13 +562,12 @@ Análises de códigos fora dessa tabela são ignoradas.
 
 **Data de abertura ilegível.** Se a data de abertura não puder ser lida no formato DD/MM/AAAA (vazia, número de série do Excel, formato americano etc.), o prazo não é calculado: a situação é *Data inválida*, os dias transcorridos aparecem como “—” e um aviso acima dos indicadores mostra quantas análises estão nessa condição. Elas têm filtro próprio na coluna Situação, ficam entre as vencidas e as no prazo na ordem inicial e vão para o fim ao ordenar pela data.
 
-**Regra de “padronizada”.** Uma análise só é marcada como padronizada quando as três condições são verdadeiras:
+**Regra de “padronizada”.** Desde 03/11/2026, uma análise é marcada como padronizada quando **pelo menos uma** das condições é verdadeira:
 
-1. a OS está “encerrado - executado” na planilha da CAJ;
-2. o status do cliente **não** contém nenhum destes termos: para reprogramar, pendente, programado, postergada, suspenso;
-3. o status do cliente contém “cancelado” **ou** o código de encerramento da OS na CAJ está entre os 19 aprovados: 14201, 14203, 14211, 14213, 14231, 14233, 14254, 14261, 14271, 14601, 14603, 14604, 14605, 14631, 14633, 14654, 14901, 14903 e 14931.
+1. o status do cliente (planilha 989) contém pendente, programado ou para reprogramar;
+2. a OS está “encerrado - executado” na planilha da CAJ (344v3setor) **e** o código de encerramento está entre os 19 aprovados: 14201, 14203, 14211, 14213, 14231, 14233, 14254, 14261, 14271, 14601, 14603, 14604, 14605, 14631, 14633, 14654, 14901, 14903 e 14931.
 
-Quando uma matrícula aparece em várias linhas, vale a primeira ocorrência na planilha do cliente; na da CAJ, tem preferência a linha “encerrado - executado”, e o código aprovado tem preferência sobre os demais.
+Quando uma matrícula aparece em várias linhas, vale, na planilha do cliente, a primeira linha com um dos três status acima; na da CAJ, só contam as linhas com código aprovado, e a “encerrado - executado” tem preferência.
 
 ### 12.5. Ouvidoria e Recursos (`ProcessoOuvidoria`)
 
@@ -654,7 +655,7 @@ Observações:
 - **Limites de requisições** (`express-rate-limit`; PA-28 e PA-31). Os dois respondem 429 com mensagem em português no campo `detail` e com os cabeçalhos `RateLimit` e `Retry-After`; o front-end mostra a mensagem e não encerra a sessão (só a 401 encerra).
   - **Login** (`middlewares/limiteLogin.js`): no máximo 10 tentativas erradas a cada 15 minutos por **IP + usuário** (o usuário em minúsculas, como é guardado). Login certo não conta. Passando do limite, aquele usuário naquele IP recebe “Muitas tentativas de login sem sucesso. Aguarde N minutos e tente de novo.” até a janela acabar, mesmo com a senha certa. A contagem inclui o usuário porque, no escritório da CAJ, todos saem para a internet com o mesmo IP: contando só por IP, os erros de uma pessoa bloqueariam o login de todas. Quem trabalha de casa tem IP próprio.
   - **Rotas logadas** (`middlewares/limiteApi.js`, antes do `requireAuth`, que consulta o banco a cada requisição): no máximo 300 requisições a cada 5 minutos **por sessão** (pelo token de login, guardado só como resumo SHA-256), para o escritório não dividir um único limite; requisições sem token contam por IP. Passando do limite: “Muitas requisições em pouco tempo. Aguarde N minutos e tente de novo.”. A rota de login não entra nessa conta.
-  - A contagem fica na memória de cada instância da função na Vercel, então os limites são aproximados; para um limite exato, a contagem teria de ficar no banco. Para ler o IP real, o Express confia no proxy da Vercel (`trust proxy` = 1) só quando a variável `VERCEL` existe; rodando localmente, o `X-Forwarded-For` é ignorado.
+  - A contagem fica na memória de cada instância da função na Vercel, então os limites são aproximados; para um limite exato, a contagem teria de ficar no banco. Para ler o IP real, o Express confia no proxy da Vercel (`trust proxy` = 1) quando a variável `VERCEL` existe. No Docker, a variável `TRUST_PROXY` faz o mesmo com o Nginx do site. Sem nenhuma das duas, o `X-Forwarded-For` é ignorado.
 - **Verificação automática no GitHub (PA-29).** Ativada em *Settings → Advanced Security* do repositório `MarieleV/Notificacao-CAJ` (só a cópia do GitHub é analisada, não a do Gitea interno; mantenha a `develop` e a `main` enviadas com `git push origin`):
   - **Dependabot:** *Dependency graph*, *Dependabot alerts*, *Malware alerts*, *Dependabot security updates* e *Grouped security updates* (um pull request por pasta). Os pull requests do Dependabot vão para a `main`, que é o branch padrão; pelo gitflow, não faça o merge deles direto na `main`: refaça a mesma atualização numa branch criada a partir da `develop` e feche o pull request. O `xlsx` não vem do npm (veja abaixo) e não é acompanhado pelo Dependabot.
   - **Secret Protection** e **Push protection:** o GitHub procura senhas e chaves no repositório e recusa o `git push` de um commit que contenha uma. Se isso acontecer, não force: tire a chave do código e troque-a.
@@ -692,12 +693,39 @@ npm run build       # gera a versão de produção
 
 O Vite define o alias `@` para `src`.
 
+**Com Docker** (sistema completo: site, API e banco de usuários)
+
+Precisa só do Docker com Docker Compose. Na raiz do projeto:
+
+```bash
+cp .env.example .env              # preencher POSTGRES_PASSWORD, JWT_SECRET e ENCRYPTION_KEY
+docker compose up -d --build      # constrói e sobe tudo
+docker compose exec backend node scripts/criar-admin.js admin "Nome do Administrador" "SenhaForte123"   # só na primeira vez
+```
+
+O sistema abre em `http://localhost:8080`. Outros comandos:
+
+| Comando | Para quê |
+| --- | --- |
+| `docker compose ps` | Ver se os três contêineres estão *healthy* |
+| `docker compose logs -f backend` | Acompanhar as mensagens da API |
+| `docker compose up -d --build` | Aplicar mudanças no código |
+| `docker compose down` | Parar tudo; os usuários continuam salvos |
+
+**Cuidado:** `docker compose down -v` apaga também o banco de usuários.
+
+- O `.env` da raiz vale só para o Docker. Os de `backend-caj` e `front-end` continuam valendo para rodar sem ele e não entram nas imagens.
+- Só o site abre uma porta, e por padrão só para o próprio computador. No servidor, defina `ENDERECO=0.0.0.0`.
+- O banco do Docker começa vazio: os usuários do Supabase não aparecem nele.
+- `GET /api/saude` diz se a API está no ar (usado pelo Docker); não exige login nem consulta o banco.
+
 **Pontos de atenção para quem for rodar o projeto:**
 
 - Por padrão, o front-end chama a API de produção. Para testar o back-end local, defina `VITE_API_URL=http://localhost:3000/api` no `.env` do front-end (veja `.env.example`).
 - Sem `ENCRYPTION_KEY`, ninguém consegue salvar a chave do Gemini. Em bancos criados antes desta versão, rode no SQL Editor do Supabase: `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS gemini_api_key_enc TEXT;`
 - Sem `DATABASE_URL` e `JWT_SECRET`, ninguém consegue fazer login.
 - Publicação: dois projetos na Vercel, um para cada pasta. O back-end usa o `vercel.json` existente e precisa das variáveis de ambiente da seção 5.7.
+- Está planejada a mudança para um servidor interno da CAJ, com dados vindos direto do Sansys (seção 19).
 
 ## 17. Pontos de atenção e dívida técnica
 
@@ -779,3 +807,93 @@ Continuam abertos nas seções 17.1 a 17.3 pelo que falta.
 | **K1** | Fator de complexidade do esgoto, por atividade do imóvel |
 | **OP00002, 989** | Relatórios do Sansys usados no Controle de Análises |
 | **Cód. 426, 3773, 10024/10082, 1073/1170** | Códigos de serviço usados na guia de tratativas da Ouvidoria (prorrogação, encerramento, alteração de fatura e contato ativo) |
+
+## 19. Evolução planejada: Docker, servidor interno e dados do Sansys
+
+**Situação em dezembro/2026:** a etapa 1 (Docker) está pronta; as etapas 2 e 3 ainda não foram implementadas.
+
+> Este arquivo está num repositório público. Não registre aqui endereços internos, usuários, senhas, tokens nem a estrutura do banco do Sansys.
+
+### 19.1. Objetivo
+
+1. Trocar o upload das planilhas do Sansys por consultas diretas à **réplica** do banco (PostgreSQL), só para leitura.
+2. Hospedar o sistema num **servidor interno da CAJ**, com Docker. A réplica só responde na rede interna, e a Vercel não a alcança.
+
+O sistema já usa PostgreSQL para os usuários (seção 5.6), então não há troca de tecnologia de banco. Serão **duas conexões separadas**: a do banco do sistema (leitura e escrita) e a da réplica do Sansys (só leitura).
+
+```
+Navegador ──► Nginx (site + /api) ──► Back-end (Node) ──┬──► PostgreSQL do sistema (usuários)
+                                                        ├──► Réplica do Sansys (só leitura)
+                                                        └──► Google Gemini (internet)
+```
+
+Nginx, back-end e PostgreSQL do sistema rodam em contêineres. A réplica continua sob responsabilidade da TI.
+
+### 19.2. Etapa 1: Docker (concluída em 08/12/2026)
+
+Não depende da rede da CAJ. Pode ser feita e testada em qualquer computador com Docker.
+
+- [x] **Back-end:** criar o `Dockerfile` de `backend-caj`, incluindo a pasta `public` (logo do Word e do PDF) e o fuso `America/Sao_Paulo`.
+- [x] **Front-end:** criar o `Dockerfile` de `front-end`, que gera o build e o entrega pelo Nginx. O `VITE_API_URL` é gravado no build; usar `/api`, com o Nginx repassando as chamadas ao back-end.
+- [x] **`docker-compose.yml`:** subir site, back-end e PostgreSQL, com volume para os dados do banco. Só o Nginx deve ficar acessível de fora.
+- [x] **`.dockerignore`** nas duas pastas, para que `.env` e `node_modules` não entrem nas imagens.
+- [x] **SSL do banco (`src/db/pool.js`):** hoje o SSL só é desligado para `localhost` e `127.0.0.1`, o que impede a conexão com o contêiner do banco. Passar a controlar por variável de ambiente, mantendo o comportamento atual quando ela não existir.
+- [x] **IP dos usuários (`src/index.js`, `limiteLogin.js` e `limiteApi.js`):** hoje o back-end só confia no proxy quando existe a variável `VERCEL`. Atrás do Nginx, todos os usuários pareceriam ter o mesmo IP. Criar uma variável própria para isso.
+- [x] **Tempo limite do Nginx:** ajustar para a geração com IA, que pode fazer novas tentativas (seção 5.3).
+- [x] **Documentar** as variáveis novas nos `.env.example` e o passo a passo na seção 16.
+
+**Pronto quando:** `docker compose up` subir o sistema, o login funcionar com um usuário criado pelo `criar-admin`, o Word e o PDF saírem com o logo e a versão da Vercel continuar funcionando.
+
+**Testado em 08/12/2026**, com Docker Desktop no Windows: os três contêineres *healthy*; criação do administrador e login; Auto de Infração em Word e PDF com o logo; bloqueio na 11ª tentativa errada de login, mesmo com `X-Forwarded-For` forjado; usuários mantidos depois de recriar os contêineres. A geração com IA não foi testada com uma chave real, só o acesso do contêiner ao endereço do Gemini. O comportamento na Vercel foi conferido pelas regras de configuração, sem uma publicação nova.
+
+### 19.3. Etapa 2: consultas ao Sansys
+
+O código pode ser escrito com dados fictícios. O teste real depende da rede da CAJ e da liberação da TI.
+
+| Planilha atual | Consulta | Usada em |
+| --- | --- | --- |
+| OP00002 | `analises-em-aberto.sql` | Análises Pendentes |
+| 344v3setor | `padronizacoes-executadas.sql` | Análises Pendentes |
+| 989 Status Cliente | `padronizacoes-em-andamento.sql` | Análises Pendentes |
+| Base de Dados do Cliente (075) | `cliente-por-matricula.sql` | Redigir Notificação, Retorno de Defesa e Tabela de Multas |
+
+As consultas já estão escritas, na branch `feature/consultas-sansys`, que fica **só no repositório interno (Gitea)**. Foram testadas apenas com dados fictícios.
+
+- [ ] **Validar as consultas** na réplica e comparar com planilhas do mesmo período.
+- [ ] **Segunda conexão:** pool próprio, com variáveis próprias, sessão somente leitura, poucas conexões e limite de tempo por consulta.
+- [ ] **Rotas na API:** uma para as análises e outra para o cliente por matrícula, só para usuários logados e com parâmetros separados do texto SQL, para evitar injeção de SQL.
+- [ ] **Análises Pendentes:** botão **Buscar do Sansys**, reaproveitando as regras de prazo e de padronização que já existem no front-end.
+- [ ] **Busca por matrícula:** consultar um cliente por vez, sem baixar a base inteira e sem trazer CPF, telefone ou e-mail.
+- [ ] **Datas:** o banco não devolve `DD/MM/AAAA`, o formato que a tela espera. Converter antes de calcular os prazos, senão as análises ficam como **Data inválida**.
+- [ ] **Planilhas:** manter o upload como alternativa até a equipe validar os resultados.
+- [ ] **Falhas:** se a réplica não responder, mostrar uma mensagem clara e deixar o resto do sistema funcionando.
+
+**Pronto quando:** os resultados de Análises Pendentes forem iguais pela planilha e pelo botão, no mesmo dia.
+
+### 19.4. Etapa 3: implantação no servidor da CAJ
+
+- [ ] **Usuários:** copiar a tabela `usuarios` do Supabase para o novo banco. As senhas continuam valendo. Manter a mesma `ENCRYPTION_KEY`, senão cada usuário terá de cadastrar de novo a chave do Gemini.
+- [ ] **HTTPS:** necessário para proteger o login e para os botões de copiar, que o navegador bloqueia em endereços `http://` que não sejam `localhost`.
+- [ ] **Configuração:** criar o `.env` direto no servidor e definir `CORS_ORIGINS` com o endereço novo.
+- [ ] **Backup:** definir quem faz o backup do banco de usuários, com que frequência, e testar a restauração.
+- [ ] **Desligar a Vercel e o Supabase** só depois de a equipe validar o sistema no endereço novo.
+
+### 19.5. Pendências e decisões
+
+| Assunto | Com quem | Situação |
+| --- | --- | --- |
+| Liberar o acesso do computador de desenvolvimento à réplica | TI | Aguardando |
+| Confirmar se o usuário da réplica é somente leitura | TI | Aguardando |
+| Qual programação vale quando a ordem tem mais de uma (hoje a consulta usa a última) | TI | Aguardando |
+| Servidor: sistema operacional, Docker, acesso à réplica e saída para a internet (Gemini) | TI | Aguardando |
+| Endereço do sistema, HTTPS e backup | TI | Aguardando |
+| Regra de “padronizada”: a seção 12.4 estava diferente do código | – | Resolvido: a regra foi mudada de propósito em 03/11/2026, e a seção 12.4 foi corrigida |
+| Uma padronização executada anos antes da análise ainda conta como “padronizada”? | Usuários | Aguardando |
+| A Base de Dados do Cliente usada hoje é o próprio 075 ou uma planilha ajustada? | Equipe | Aguardando |
+| Nome na notificação: morador (como hoje) ou proprietário? | Equipe | Aguardando |
+| Levar o banco de usuários do Supabase para o servidor da CAJ | Equipe | Recomendado, a decidir |
+| Tornar o repositório do GitHub privado, ou deixar de usá-lo neste projeto | Equipe | A decidir **antes** de juntar a branch `feature/consultas-sansys` à `develop` |
+
+### 19.6. Alternativa descartada: API Gensys
+
+Antes da consulta direta, foi testada uma API interna que entrega os mesmos relatórios. Ela foi descartada em dezembro/2026. Nos testes, as listas paravam em 1000 registros, sem aviso, e o 344 e o 075 eram lentos ou falhavam. O script de teste ficou na branch `feature/teste-api-gensys`.

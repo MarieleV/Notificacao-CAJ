@@ -1,0 +1,63 @@
+# Sobe o sistema completo: site (Nginx), back-end (API) e banco de usuários (PostgreSQL).
+# Antes, copie .env.example para .env, nesta mesma pasta, e preencha os valores.
+# Passo a passo na seção 16 da documentacao-tecnica.md.
+name: notificacao-caj
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notificacao
+      POSTGRES_USER: notificacao
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - dados-db:/var/lib/postgresql/data
+    networks: [interna]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U notificacao -d notificacao"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./backend-caj
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://notificacao:${POSTGRES_PASSWORD}@db:5432/notificacao
+      DATABASE_SSL: "false"
+      # Só o Nginx do site fica entre o usuário e o back-end. Com outro proxy na frente, use 2.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?defina ENCRYPTION_KEY no .env}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_MODEL_RESERVA: ${GEMINI_MODEL_RESERVA:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    networks: [interna, externa]
+
+  site:
+    build: ./front-end
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Única porta aberta. Por padrão, só este computador acessa; no servidor, use ENDERECO=0.0.0.0.
+    ports:
+      - "${ENDERECO:-127.0.0.1}:${PORTA:-8080}:8080"
+    networks: [externa]
+
+networks:
+  # Sem saída para a internet: só o back-end conversa com o banco.
+  interna:
+    internal: true
+  externa:
+
+volumes:
+  dados-db:
