@@ -1,6 +1,7 @@
 // src/middlewares/limiteApi.js
 const crypto = require("crypto");
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+const { PROXIES_CONFIAVEIS } = require("../config/proxy");
 
 // Limite geral das rotas logadas (PA-31). Fica antes do requireAuth, que consulta o banco
 // a cada requisição, e evita que alguém dispare requisições sem parar (banco, Word/PDF, Gemini).
@@ -26,8 +27,8 @@ const limiteApi = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   keyGenerator: chaveDaRequisicao,
-  // Mesmo motivo do limiteLogin: fora da Vercel o X-Forwarded-For é ignorado de propósito.
-  validate: { xForwardedForHeader: Boolean(process.env.VERCEL) },
+  // Mesmo motivo do limiteLogin: sem proxy confiável, o X-Forwarded-For é ignorado de propósito.
+  validate: { xForwardedForHeader: PROXIES_CONFIAVEIS > 0 },
   handler: (req, res) => {
     const resetTime = req.rateLimit && req.rateLimit.resetTime;
     const minutos = resetTime
