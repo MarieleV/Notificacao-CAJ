@@ -2,13 +2,14 @@
 // Filtro de Matrícula reutilizável (mesmo comportamento da tela Redigir Notificação):
 // - puxa os casos filtrados da tela Controle de Análises;
 // - permite trabalhar em lote por responsável, navegando caso a caso;
-// - busca os dados do cliente na "Base de Dados do Cliente" carregada na tela de Notificação.
+// - busca os dados do cliente no Sansys ou na "Base de Dados do Cliente" carregada na tela de Notificação.
 import { useEffect, useState } from "react";
 import { useSessionStorage } from "./useSessionStorage";
+import { useBuscaCliente } from "./useBuscaCliente";
 import { kvGet } from "../utils/kvStorage";
 import { CasoLote, importarCasosDoControleAnalises } from "../utils/controleAnalises";
 import {
-  BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente, buscarClienteNaBase,
+  BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente,
 } from "../utils/baseCliente";
 
 export type { ClienteLocalizado };
@@ -52,6 +53,10 @@ export function useFiltroMatriculaLote(prefixo: string) {
     };
   }, []);
 
+  const { podeBuscar, buscando, buscar, cancelarBusca } = useBuscaCliente(
+    baseCliente, baseHydrated, "na tela 'Redigir Notificação'"
+  );
+
   // ── Derivados ───────────────────────────────────────────────────────────
   const responsaveisList = Array.from(
     new Set(casos.map((row) => String(row["Responsável"] || "").trim()).filter(Boolean))
@@ -82,40 +87,25 @@ export function useFiltroMatriculaLote(prefixo: string) {
     const matTrimmed = String(mat || "").trim();
     if (!matTrimmed) return;
 
-    if (baseCliente.length === 0) {
-      setClienteData(CLIENTE_VAZIO);
-      setModal({
-        type: "warning",
-        message: baseHydrated
-          ? "A 'Base de Dados do Cliente' ainda não foi carregada. Faça o upload dela na tela 'Redigir Notificação' para que a busca por matrícula funcione."
-          : "Carregando a 'Base de Dados do Cliente'... aguarde um instante e clique em 'Buscar' novamente.",
-      });
-      return;
-    }
-
-    const cliente = buscarClienteNaBase(baseCliente, matTrimmed);
-    if (cliente) {
-      setClienteData(cliente);
-    } else {
-      setClienteData(CLIENTE_VAZIO);
-      setModal({
-        type: "warning",
-        message: `A matrícula "${matTrimmed}" não foi encontrada na "Base de Dados do Cliente". Verifique se o arquivo correto foi carregado na tela 'Redigir Notificação'.`,
-      });
-    }
+    setClienteData(CLIENTE_VAZIO);
+    buscar(matTrimmed, ({ cliente, aviso }) => {
+      if (cliente) setClienteData(cliente);
+      if (aviso) setModal({ type: "warning", message: aviso });
+    });
   };
 
   const handleSearchMatricula = () => buscarMatricula(matricula);
 
   const alterarMatricula = (valor: string) => {
     setMatricula(valor);
+    cancelarBusca();
     // Evita exibir dados de um cliente que não corresponde mais à matrícula digitada.
     if (clienteData.nomeCliente) setClienteData(CLIENTE_VAZIO);
   };
 
   const irParaMatricula = (mat: string) => {
     setMatricula(mat);
-    if (baseCliente.length > 0) buscarMatricula(mat);
+    if (podeBuscar) buscarMatricula(mat);
     else setClienteData(CLIENTE_VAZIO);
   };
 
@@ -139,6 +129,7 @@ export function useFiltroMatriculaLote(prefixo: string) {
 
   /** Limpa matrícula/responsável/cliente, mantendo os casos importados (igual à tela de Notificação). */
   const limparFiltro = () => {
+    cancelarBusca();
     setMatricula("");
     setFiltroResponsavel("");
     setClienteData(CLIENTE_VAZIO);
@@ -147,7 +138,7 @@ export function useFiltroMatriculaLote(prefixo: string) {
   return {
     modal, setModal,
     casos, origemCasos, importarDoControleAnalises,
-    baseCliente, baseHydrated,
+    baseHydrated, podeBuscar, buscando,
     filtroResponsavel, responsaveisList, handleSelectResponsavel,
     casosResponsavel, totalCasos, currentCasoIndex, navegarCaso,
     matricula, setMatricula: alterarMatricula, handleSearchMatricula,

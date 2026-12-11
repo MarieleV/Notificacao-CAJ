@@ -3,13 +3,14 @@ import { useState, useEffect } from "react";
 import * as XLSX from "xlsx";
 import { useSessionStorage } from "./useSessionStorage"; 
 import { useFuncionarios } from "./useFuncionarios";
+import { useBuscaCliente } from "./useBuscaCliente";
 import { INFRACTION_CODES } from "../services/notificacoes";
 import { gerarNotificacaoApi, exportarWordApi, exportarPdfApi } from "../services/api";
 import { kvGet, kvSet } from "../utils/kvStorage";
 import { avisarFalhaAoSalvar } from "../utils/dadosLocais";
 import { importarCasosDoControleAnalises } from "../utils/controleAnalises";
 import {
-  BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente, buscarClienteNaBase,
+  BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente,
 } from "../utils/baseCliente";
 import { GEMINI_CHAVE_EVENT, obterStatusChaveGemini } from "../services/usuarios";
 
@@ -103,6 +104,10 @@ export function useRedatorNotificacao() {
       cancelled = true;
     };
   }, []);
+
+  const { sansysDisponivel, podeBuscar, buscando, buscar, cancelarBusca } = useBuscaCliente(
+    excelData, baseHydrated, "nesta tela"
+  );
 
   const [excelDataResp, setExcelDataResp] = useSessionStorage<any[]>("redator_excelDataResp", []);
   const [fileNameResp, setFileNameResp] = useSessionStorage<string>("redator_fileNameResp", "");
@@ -286,29 +291,18 @@ export function useRedatorNotificacao() {
   const buscarMatricula = (mat: string) => {
     if (!mat) return;
     const matTrimmed = String(mat).trim();
-    setMatriculaBuscada(matTrimmed);
+    setClienteData(CLIENTE_VAZIO);
+    setMatriculaBuscada(""); // só vale como buscada quando a resposta chegar
+    buscar(matTrimmed, ({ cliente, aviso }) => {
+      setMatriculaBuscada(matTrimmed);
+      if (cliente) setClienteData(cliente);
+      if (aviso) setFileModal({ type: "warning", message: aviso });
+    });
+  };
 
-    if (excelData.length === 0) {
-      setFileModal({ 
-        type: "warning", 
-        message: baseHydrated
-          ? "A 'Base de Dados do Cliente' (Planilha 1) não foi carregada. Faça o upload dela para que a busca automática por matrícula funcione."
-          : "Carregando a 'Base de Dados do Cliente'... aguarde um instante e clique em 'Buscar' novamente."
-      });
-      return;
-    }
-
-    const cliente = buscarClienteNaBase(excelData, matTrimmed);
-
-    if (cliente) {
-      setClienteData(cliente);
-    } else {
-      setClienteData(CLIENTE_VAZIO);
-      setFileModal({ 
-        type: "warning", 
-        message: `A matrícula "${matTrimmed}" não foi encontrada na "Base de Dados do Cliente" (Planilha 1). Verifique se o arquivo correto foi carregado.` 
-      });
-    }
+  const alterarMatricula = (valor: string) => {
+    setMatricula(valor);
+    cancelarBusca();
   };
 
   const handleSearchMatricula = () => buscarMatricula(matricula);
@@ -351,7 +345,8 @@ export function useRedatorNotificacao() {
   const handleGenerate = async () => {
     if (selectedItems.length === 0) return;
     if (camposObrigatoriosVazios) return alert("Preencha todos os Dados obrigatórios da Notificação.");
-    if (esqueceuDeBuscar && excelData.length > 0) return alert("Você alterou a matrícula, clique em 'Buscar' antes de gerar.");
+    if (buscando) return alert("Aguarde a busca dos dados do cliente terminar.");
+    if (esqueceuDeBuscar && podeBuscar) return alert("Você alterou a matrícula, clique em 'Buscar' antes de gerar.");
 
     setLoading(true);
     setStep("idle");
@@ -418,6 +413,7 @@ export function useRedatorNotificacao() {
 
   const handleDownload = async () => {
     if (!autoInfracao.trim()) return alert("Informe o Nº do Auto de Infração.");
+    if (buscando) return alert("Aguarde a busca dos dados do cliente terminar.");
     try {
       const blob = await exportarWordApi({
         texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData,
@@ -432,6 +428,7 @@ export function useRedatorNotificacao() {
 
   const handleDownloadPDF = async () => {
     if (!autoInfracao.trim()) return alert("Informe o Nº do Auto de Infração.");
+    if (buscando) return alert("Aguarde a busca dos dados do cliente terminar.");
     try {
       const blob = await exportarPdfApi({
         texto_final: generatedText, protocolo: protocoloEfetivo, autoInfracao, matricula, ...clienteData,
@@ -446,6 +443,7 @@ export function useRedatorNotificacao() {
 
   function limparTela() {
     if (!window.confirm("Deseja limpar o formulário? As planilhas continuarão carregadas.")) return;
+    cancelarBusca();
     setStep("idle");
     setGeneratedText("");
     setVarianteGerada("");
@@ -469,11 +467,11 @@ export function useRedatorNotificacao() {
     dropdownOpen, setDropdownOpen, searchTerm, setSearchTerm,
     reviewMode, setReviewMode, step, setStep, loading, copied,
     selectedCodes, penaltyVariant, setPenaltyVariant,
-    excelData, baseHydrated, fileLoading, fileModal, setFileModal, fileName,
+    sansysDisponivel, podeBuscar, buscando, fileLoading, fileModal, setFileModal, fileName,
     
     excelDataResp, fileNameResp, handleFileUploadResp, importarDoControleAnalises,
     
-    matricula, setMatricula, dataConstatacao, setDataConstatacao,
+    matricula, setMatricula: alterarMatricula, dataConstatacao, setDataConstatacao,
     protocolo, setProtocolo, autoInfracao, setAutoInfracao, equipe, setEquipe,
     mesesSemAcesso, setMesesSemAcesso,
     funcionario, setFuncionario, funcionarioBusca, setFuncionarioBusca,

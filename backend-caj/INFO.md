@@ -58,6 +58,9 @@ Desativações e mudanças de perfil valem na hora — o token do usuário deixa
 | `/api/auth/gemini` | PUT | logado | `{ chave }` — salva a própria chave do Gemini (cifrada no banco) |
 | `/api/auth/gemini` | DELETE | logado | Remove a própria chave do Gemini |
 | `/api/funcionarios` | GET | logado | Lista de funcionários das buscas do Redator e da Ouvidoria |
+| `/api/sansys/status` | GET | logado | `{ configurado }` — se a conexão com a réplica do Sansys está configurada |
+| `/api/sansys/analises?desde=AAAA-MM-DD` | GET | logado | Análises em aberto e padronizações desde a data |
+| `/api/sansys/clientes/:matricula` | GET | logado | `{ cliente, totalCadastros }` — matrícula com dígito, ex.: `123456-7` |
 | `/api/usuarios` | GET | admin | Lista usuários |
 | `/api/usuarios` | POST | admin | `{ usuario, nome, senha, perfil }` — cria usuário |
 | `/api/usuarios/:id` | PUT | admin | `{ nome?, perfil?, ativo? }` — edita usuário |
@@ -65,3 +68,13 @@ Desativações e mudanças de perfil valem na hora — o token do usuário deixa
 | `/api/usuarios/:id` | DELETE | admin | Exclui usuário |
 
 O token expira conforme `JWT_EXPIRES_IN` (padrão `8h`); o front-end desloga automaticamente ao expirar ou ao receber `401`.
+
+### Réplica do Sansys (opcional)
+
+Preencha as variáveis `SANSYS_*` do `.env` e teste a conexão e as consultas com:
+
+```bash
+npm run testar-sansys -- 123456-7 2026-01-01
+```
+
+Os arquivos `.sql` das consultas ficam só no repositório interno. Detalhes nas seções 5.8 e 19.3 da `documentacao-tecnica.md`.

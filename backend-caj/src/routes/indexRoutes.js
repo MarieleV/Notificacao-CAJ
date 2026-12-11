@@ -7,6 +7,7 @@ const documentController = require("../controllers/documentController");
 const authController = require("../controllers/authController");
 const userController = require("../controllers/userController");
 const funcionarioController = require("../controllers/funcionarioController");
+const sansysController = require("../controllers/sansysController");
 const { requireAuth, requireAdmin } = require("../middlewares/authMiddleware");
 const { limiteLogin } = require("../middlewares/limiteLogin");
 const { limiteApi } = require("../middlewares/limiteApi");
@@ -36,6 +37,11 @@ router.delete("/usuarios/:id", requireAdmin, userController.remove);
 
 // Funcionários (buscas do Redator e da Ouvidoria; só para usuários logados)
 router.get("/funcionarios", funcionarioController.list);
+
+// Dados do Sansys, só para leitura (substituem as planilhas quando o servidor está configurado)
+router.get("/sansys/status", sansysController.status);
+router.get("/sansys/analises", sansysController.analises);
+router.get("/sansys/clientes/:matricula", sansysController.cliente);
 
 // Rotas da IA
 router.post("/gerar", aiController.generateNotification);

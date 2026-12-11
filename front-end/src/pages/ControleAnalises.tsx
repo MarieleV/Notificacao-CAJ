@@ -2,10 +2,11 @@ import React, { Component, ErrorInfo, ReactNode } from "react";
 import { 
   FileText, UploadCloud, CheckCircle2, AlertCircle, 
   Search, FileSpreadsheet, Clock, Calculator,
-  PieChart, AlertTriangle, Filter, ArrowUpDown, ArrowDown, ArrowUp, FileCheck, X, Eraser, ChevronDown
+  Database, PieChart, AlertTriangle, Filter, ArrowUpDown, ArrowDown, ArrowUp, FileCheck, X, Eraser, ChevronDown
 } from "lucide-react";
+import { DatePicker } from "./../components/shared/DatePicker";
 import { SectionBlock } from "./../components/shared/SectionBlock";
-import { Alert, Badge, Button, FeedbackModal, inputClass, PageHeader } from "./../components/shared/ui";
+import { Alert, Badge, Button, FeedbackModal, inputClass, labelClass, PageHeader } from "./../components/shared/ui";
 import { useControleAnalises, AnaliseProcessada } from "./../hooks/useControleAnalises";
 import { avisoForaDaFaixaDeFeriados, foraDaFaixaDeFeriados, parseFullDate } from "./../utils/dates";
 
@@ -105,7 +106,23 @@ function ControleAnalisesConteudo() {
         <div className="px-8 py-8 max-w-[1200px] mx-auto space-y-6">
 
           {/* SESSÃO 1: UPLOAD */}
-          <SectionBlock number={1} title="Importação de Relatórios" description="Carregue as planilhas extraídas do Sansys para realizar o cruzamento de dados">
+          <SectionBlock number={1} title="Importação de Relatórios" description={hook.sansysDisponivel ? "Busque os dados direto do Sansys ou carregue as planilhas" : "Carregue as planilhas extraídas do Sansys para realizar o cruzamento de dados"}>
+
+            {hook.sansysDisponivel && (
+              <div className="mb-5 p-4 bg-brand-subtle border border-brand-line rounded-[10px] flex flex-col sm:flex-row sm:items-end gap-4">
+                <div className="flex-1">
+                  <h3 className="font-semibold text-sm text-ink flex items-center gap-2"><Database size={15} className="text-brand" /> Buscar do Sansys</h3>
+                  <p className="text-xs text-ink-muted mt-1">Traz todas as análises em aberto e as padronizações a partir da data escolhida, sem planilhas.</p>
+                </div>
+                <div className="sm:w-52">
+                  <span className={labelClass}>Padronizações desde</span>
+                  <DatePicker value={hook.padronizacoesDesde} onChange={hook.setPadronizacoesDesde} placeholder="Escolha a data" />
+                </div>
+                <Button icon={Database} loading={hook.buscandoSansys} disabled={hook.loading} onClick={hook.buscarDoSansys}>
+                  {hook.buscandoSansys ? "Buscando…" : "Buscar do Sansys"}
+                </Button>
+              </div>
+            )}
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
               
@@ -176,7 +193,7 @@ function ControleAnalisesConteudo() {
 
             </div>
 
-            <Button size="lg" icon={Calculator} className="w-full" loading={hook.loading} disabled={hook.dadosOP.length === 0} onClick={hook.processarDados}>
+            <Button size="lg" icon={Calculator} className="w-full" loading={hook.loading} disabled={hook.dadosOP.length === 0 || hook.buscandoSansys} onClick={hook.processarDados}>
               {hook.loading ? "Processando prazos…" : "Processar e analisar prazos"}
             </Button>
           </SectionBlock>
@@ -189,7 +206,7 @@ function ControleAnalisesConteudo() {
                   {qtdDataInvalida === 1
                     ? "1 análise tem data de abertura ilegível e ficou sem cálculo de prazo."
                     : `${qtdDataInvalida} análises têm data de abertura ilegível e ficaram sem cálculo de prazo.`}{" "}
-                  Elas aparecem como “Data inválida”. Confira a coluna de data na planilha (formato DD/MM/AAAA).
+                  Elas aparecem como “Data inválida”. Confira a data de abertura na planilha (formato DD/MM/AAAA) ou no Sansys.
                 </Alert>
               )}
 
@@ -198,6 +215,10 @@ function ControleAnalisesConteudo() {
                   {qtdForaDaLista === 1 ? "1 análise tem" : `${qtdForaDaLista} análises têm`} período fora da lista de feriados.{" "}
                   {avisoForaDaFaixaDeFeriados()}
                 </Alert>
+              )}
+
+              {hook.origemResultados && (
+                <p className="text-xs text-ink-muted">Origem dos dados abaixo: <span className="font-medium text-ink-body">{hook.origemResultados}</span></p>
               )}
 
               {/* ─── DASHBOARD DE KPIs ─── */}
