@@ -40,6 +40,15 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-}
       GEMINI_MODEL_RESERVA: ${GEMINI_MODEL_RESERVA:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Réplica do Sansys (opcional). Sem estas variáveis, o sistema usa só as planilhas.
+      SANSYS_HOST: ${SANSYS_HOST:-}
+      SANSYS_PORT: ${SANSYS_PORT:-5432}
+      SANSYS_DATABASE: ${SANSYS_DATABASE:-}
+      SANSYS_USER: ${SANSYS_USER:-}
+      SANSYS_PASSWORD: ${SANSYS_PASSWORD:-}
+      SANSYS_SCHEMA: ${SANSYS_SCHEMA:-}
+      SANSYS_SSL: ${SANSYS_SSL:-}
+      SANSYS_TIMEOUT_MS: ${SANSYS_TIMEOUT_MS:-}
     networks: [interna, externa]
 
   site:

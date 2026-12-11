@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
-import { getBusinessDaysDifference, parseFullDate } from "../utils/dates";
+import { formatFullDate, getBusinessDaysDifference, parseFullDate } from "../utils/dates";
 import {
   AnaliseProcessada,
   CONTROLE_ANALISES_KEY,
@@ -10,6 +10,8 @@ import {
   ordenarAnalises,
 } from "../utils/controleAnalises";
 import { avisarFalhaAoSalvar } from "../utils/dadosLocais";
+import { buscarAnalisesSansys } from "../services/sansys";
+import { useSansysDisponivel } from "./useBuscaCliente";
 
 export type { AnaliseProcessada };
 
@@ -36,6 +38,13 @@ const CODIGOS_APROVADOS_CAJ = [
 
 const STORAGE_KEY = CONTROLE_ANALISES_KEY;
 
+// Início padrão da busca de padronizações no Sansys: um ano atrás.
+function umAnoAtras(): string {
+  const data = new Date();
+  data.setFullYear(data.getFullYear() - 1);
+  return formatFullDate(data);
+}
+
 // Estado salvo, descartado se tiver mais de 7 dias sem atualização (PA-12).
 function loadSavedState() {
   return lerEstadoSalvoControle() ?? {};
@@ -58,6 +67,15 @@ export function useControleAnalises() {
 
   const [resultados, setResultados] = useState<AnaliseProcessada[]>(savedState.resultados || []);
   
+  // De onde veio a tabela atual ("Planilhas" ou "Sansys") e quando foi gerada.
+  const [origemResultados, setOrigemResultados] = useState<string>(savedState.origemResultados || "");
+
+  // --- CONSULTA AO SANSYS ---
+  const sansysDisponivel = useSansysDisponivel();
+  const [buscandoSansys, setBuscandoSansys] = useState(false);
+  const buscaSansys = useRef(0);
+  const [padronizacoesDesde, setPadronizacoesDesde] = useState<string>(savedState.padronizacoesDesde || umAnoAtras());
+
   // --- ESTADOS DE FILTRO E ORDENAÇÃO ---
   const [searchTerm, setSearchTerm] = useState(savedState.searchTerm || "");
   const [filtroCodigo, setFiltroCodigo] = useState(savedState.filtroCodigo || "Todos");
@@ -97,7 +115,7 @@ export function useControleAnalises() {
     const stateToSave = {
       salvoEm: Date.now(), // para descartar depois de 7 dias sem atualização (PA-12)
       fileNameOP, fileName989Cliente, fileName989CAJ,
-      resultados,
+      resultados, origemResultados, padronizacoesDesde,
       searchTerm, filtroCodigo, filtroFuncionario, filtroSituacao, filtroStatusCliente, filtroPadronizadoAtivo, filtroSituacaoOS,
       sortConfig
     };
@@ -106,7 +124,7 @@ export function useControleAnalises() {
     } catch (error) {
       avisarFalhaAoSalvar("os resultados do Controle de Análises", error);
     }
-  }, [fileNameOP, fileName989Cliente, fileName989CAJ, resultados, searchTerm, filtroCodigo, filtroFuncionario, filtroSituacao, filtroStatusCliente, filtroPadronizadoAtivo, filtroSituacaoOS, sortConfig]);
+  }, [fileNameOP, fileName989Cliente, fileName989CAJ, resultados, origemResultados, padronizacoesDesde, searchTerm, filtroCodigo, filtroFuncionario, filtroSituacao, filtroStatusCliente, filtroPadronizadoAtivo, filtroSituacaoOS, sortConfig]);
 
   // FUNÇÕES DE AÇÃO
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, tipo: "OP" | "989_Cliente" | "989_CAJ") => {
@@ -150,7 +168,51 @@ export function useControleAnalises() {
     }
 
     setLoading(true);
+    cruzarDados(dadosOP, dados989Cliente, dados989CAJ, "Planilhas");
+    setLoading(false);
+  };
 
+  // Busca no Sansys os mesmos dados das três planilhas e aplica as mesmas regras.
+  // As planilhas já carregadas continuam disponíveis, para comparar os dois resultados.
+  const buscarDoSansys = async () => {
+    const desde = parseFullDate(padronizacoesDesde);
+    if (!desde) {
+      setFileModal({ type: "warning", message: "Escolha a data inicial das padronizações." });
+      return;
+    }
+    const numero = ++buscaSansys.current;
+    setBuscandoSansys(true);
+    try {
+      const [dia, mes, ano] = formatFullDate(desde).split("/");
+      const dados = await buscarAnalisesSansys(`${ano}-${mes}-${dia}`);
+      if (numero !== buscaSansys.current) return; // a tela foi limpa enquanto a consulta rodava
+      if (dados.analises.length === 0) {
+        setFileModal({ type: "warning", message: "O Sansys não devolveu nenhuma análise em aberto. A tabela atual foi mantida." });
+        return;
+      }
+      // Mesmos nomes de coluna das planilhas, lidos por cruzarDados.
+      cruzarDados(
+        dados.analises.map((a) => ({
+          "Data de Solicitação": a.dataSolicitacao,
+          "Serviço Solicitado": a.codigo,
+          "Matrícula": a.matricula,
+          "Funcionário / Equipe": a.funcionario,
+          "Situação": a.situacao,
+        })),
+        dados.emAndamento.map((p) => ({ MATRICULA: p.matricula, SITUACAO_SERVICO: p.situacao })),
+        dados.executadas.map((p) => ({ MATRICULA: p.matricula, SITUACAO: p.situacao, CODIGO_ENCERRAMENTO_OS: p.codigoEncerramento })),
+        "Sansys"
+      );
+    } catch (error) {
+      if (numero !== buscaSansys.current) return;
+      setFileModal({ type: "error", message: error instanceof Error ? error.message : "Não foi possível buscar as análises no Sansys." });
+    } finally {
+      if (numero === buscaSansys.current) setBuscandoSansys(false);
+    }
+  };
+
+  /** Cruza os três conjuntos de dados (das planilhas ou do Sansys) e monta a tabela. */
+  const cruzarDados = (linhasOP: any[], linhasCliente: any[], linhasCAJ: any[], origem: "Planilhas" | "Sansys") => {
     try {
       const mapStatusCliente = new Map<string, string>();
       const mapStatusCAJ = new Map<string, string>();
@@ -195,13 +257,13 @@ export function useControleAnalises() {
         });
       };
 
-      registrar989Cliente(dados989Cliente, mapStatusCliente);
-      registrarPlanilhaCAJ(dados989CAJ, mapStatusCAJ, mapCodigosCAJ);
+      registrar989Cliente(linhasCliente, mapStatusCliente);
+      registrarPlanilhaCAJ(linhasCAJ, mapStatusCAJ, mapCodigosCAJ);
 
       const hojeStr = new Date().toLocaleDateString("pt-BR");
       const processados: AnaliseProcessada[] = [];
 
-      dadosOP.forEach((row, index) => {
+      linhasOP.forEach((row, index) => {
         const dataAberturaRaw = String(row["Data de Solicitação"] || row["Data de Abertura"] || row["Data"] || ""); 
         const servicoRaw = String(row["Serviço Solicitado"] || row["Código"] || row["Serviço"] || "").trim();
         const matricula = String(row["Matrícula"] || row["Matricula"] || "").trim();
@@ -264,13 +326,12 @@ export function useControleAnalises() {
 
       setSortConfig({ key: null, direction: 'asc' });
       setResultados(processados);
+      setOrigemResultados(`${origem}, ${new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`);
       setFileModal({ type: "success", message: `Processamento concluído! ${processados.length} análises verificadas.` });
       
     } catch (error) {
       console.error(error);
       setFileModal({ type: "error", message: "Erro ao processar os dados. Verifique o formato das colunas." });
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -296,6 +357,10 @@ export function useControleAnalises() {
     setDados989Cliente([]);
     setDados989CAJ([]);
     setResultados([]); 
+    setOrigemResultados("");
+    setPadronizacoesDesde(umAnoAtras());
+    buscaSansys.current++; // descarta uma consulta em andamento
+    setBuscandoSansys(false);
     setSearchTerm("");
     setFiltroCodigo("Todos");
     setFiltroFuncionario("");
@@ -313,6 +378,7 @@ export function useControleAnalises() {
     fileNameOP, fileName989Cliente, fileName989CAJ, 
     dadosOP, dados989Cliente, dados989CAJ, 
     handleFileUpload, processarDados, 
+    sansysDisponivel, buscandoSansys, buscarDoSansys, padronizacoesDesde, setPadronizacoesDesde, origemResultados,
     searchTerm, setSearchTerm, 
     filtroCodigo, setFiltroCodigo, 
     codigosDisponiveis,

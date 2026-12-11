@@ -14,7 +14,7 @@ interface Props {
 export function FiltroMatriculaLote({ filtro, idPrefix }: Props) {
   const temLote = Boolean(filtro.filtroResponsavel) && filtro.totalCasos > 0;
   const podeNavegar = Boolean(filtro.filtroResponsavel) && filtro.totalCasos > 1;
-  const semBase = filtro.baseHydrated && filtro.baseCliente.length === 0;
+  const semBase = filtro.baseHydrated && !filtro.podeBuscar;
 
   return (
     <div translate="no" className="notranslate">
@@ -128,6 +128,7 @@ export function FiltroMatriculaLote({ filtro, idPrefix }: Props) {
             <Button
               variant="secondary"
               icon={Search}
+              loading={filtro.buscando}
               onClick={filtro.handleSearchMatricula}
               disabled={semBase || !filtro.matricula.trim()}
               title={semBase ? "Carregue a Base de Dados do Cliente na tela Redigir Notificação para buscar" : undefined}
@@ -144,7 +145,7 @@ export function FiltroMatriculaLote({ filtro, idPrefix }: Props) {
             <UserCheck size={20} />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-success">Cliente localizado. Dados importados da base.</p>
+            <p className="text-sm font-semibold text-success">Cliente localizado.</p>
             <p className="text-xs text-ink-body mt-1 leading-relaxed">
               <span className="font-semibold">Nome:</span> <span>{filtro.clienteData.nomeCliente}</span>
               <span className="text-success-line mx-1.5">|</span>

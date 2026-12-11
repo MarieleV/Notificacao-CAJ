@@ -7,6 +7,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "criar-admin": "node scripts/criar-admin.js",
+    "testar-sansys": "node scripts/testar-sansys.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

@@ -105,7 +105,9 @@ function RedatorNotificacaoConteudo() {
               fileName={hook.fileName} 
               onUpload={hook.handleFileUpload}
               title="1. Base de Dados do Cliente"
-              subtitle="Planilha para busca automática de dados cadastrais por matrícula."
+              subtitle={hook.sansysDisponivel
+                ? "Opcional: a busca por matrícula consulta o Sansys. A planilha só é usada se ele não responder."
+                : "Planilha para busca automática de dados cadastrais por matrícula."}
               inputId="upload-base-cliente"
             />
 
@@ -191,8 +193,9 @@ function RedatorNotificacaoConteudo() {
                       variant="secondary"
                       icon={Search}
                       onClick={hook.handleSearchMatricula}
-                      disabled={hook.excelData.length === 0}
-                      title={hook.excelData.length === 0 ? "Carregue a base de dados do cliente para buscar" : undefined}
+                      loading={hook.buscando}
+                      disabled={!hook.podeBuscar}
+                      title={!hook.podeBuscar ? "Carregue a base de dados do cliente para buscar" : undefined}
                     >
                       Buscar
                     </Button>

@@ -39,7 +39,7 @@ Todas as telas exigem login (`/login`). Usuário e senha ficam no banco do back-
 O projeto é um monorepo com duas aplicações independentes, que podem ser publicadas separadamente.
 
 - **Front-end** (`/front-end`): SPA em React + TypeScript. Concentra a interface, a leitura de planilhas, os cálculos do dia a dia e a montagem da maior parte dos textos.
-- **Back-end** (`/backend-caj`): API REST em Node.js (Express 5, CommonJS), executada como função serverless na Vercel. Faz o que não convém fazer no navegador: autenticar usuários, chamar a IA e desenhar os arquivos Word e PDF. O único dado guardado no servidor é a tabela de usuários, num Postgres do Supabase.
+- **Back-end** (`/backend-caj`): API REST em Node.js (Express 5, CommonJS), executada como função serverless na Vercel. Faz o que não convém fazer no navegador: autenticar usuários, chamar a IA e desenhar os arquivos Word e PDF. O único dado guardado no servidor é a tabela de usuários, num Postgres do Supabase. Quando configurado, também lê a réplica do banco do Sansys, sem gravar nada (seção 5.8).
 
 ```
 Navegador (SPA React)  ──fetch / JSON + JWT──►  API Express (Vercel)  ──►  Google Gemini (gemini-3.8-flash)
@@ -109,6 +109,7 @@ Notificacao-CAJ
 ├─ backend-caj
 │  ├─ public/logo-docx-vale.jpg        logo usado nos documentos
 │  ├─ scripts/criar-admin.js           cria a tabela de usuários e o primeiro admin
+│  ├─ scripts/testar-sansys.js         testa a conexão e as consultas do Sansys
 │  ├─ src
 │  │  ├─ index.js                      entrada do Express
 │  │  ├─ config/proxy.js               quantos proxies a API aceita como confiáveis
@@ -116,9 +117,9 @@ Notificacao-CAJ
 │  │  ├─ middlewares/authMiddleware.js requireAuth e requireAdmin
 │  │  ├─ middlewares/limiteLogin.js    limite de tentativas de login (PA-28 e PA-31)
 │  │  ├─ middlewares/limiteApi.js      limite geral das rotas logadas (PA-31)
-│  │  ├─ controllers/                  ai, auth, document, funcionario, user
-│  │  ├─ services/                     ai, auth, document, user
-│  │  ├─ db/                           pool.js (conexão) e schema.sql (tabela usuarios)
+│  │  ├─ controllers/                  ai, auth, document, funcionario, sansys, user
+│  │  ├─ services/                     ai, auth, document, sansys, user
+│  │  ├─ db/                           pool.js (conexão), schema.sql (tabela usuarios) e sansys.js (réplica do Sansys)
 │  │  ├─ data/funcionarios.js          lista de funcionários (entregue só a usuários logados)
 │  │  └─ utils/                      crypto.js (cifra a chave do Gemini)
 │  ├─ .env.example · vercel.json · package.json · Dockerfile · .dockerignore
@@ -130,9 +131,9 @@ Notificacao-CAJ
       ├─ routes/routes.ts
       ├─ contexts/AuthContext.tsx      sessão do usuário logado
       ├─ pages/                        5 telas de trabalho + Login, GerenciarUsuarios e Pagina404
-      ├─ hooks/                        8 hooks (um por tela + useFiltroMatriculaLote, useFuncionarios e useSessionStorage)
+      ├─ hooks/                        9 hooks (um por tela + useFiltroMatriculaLote, useBuscaCliente, useFuncionarios e useSessionStorage)
       ├─ components/                   Layout, ProtectedRoute, AdminRoute, AlterarSenhaModal, ChaveGeminiModal, shared/, ouvidoria/
-      ├─ services/                     api, auth, http, usuarios, funcionarios, notificacoes, defesas, categorias, ouvidoria
+      ├─ services/                     api, auth, http, usuarios, funcionarios, sansys, notificacoes, defesas, categorias, ouvidoria
       ├─ utils/                        dates, masks, kvStorage, dadosLocais, controleAnalises, baseCliente
       └─ styles/                       index.css, tailwind.css, theme.css
 ```
@@ -155,6 +156,9 @@ Só `POST /api/auth/login` é pública. As demais rotas passam por `requireAuth`
 | `GET`, `POST /api/usuarios` | `userController.list` e `create` | Gestão de Usuários (admin) |
 | `PUT`, `DELETE /api/usuarios/:id` | `userController.update` e `remove` | Gestão de Usuários (admin) |
 | `PUT /api/usuarios/:id/senha` | `userController.resetSenha` | Gestão de Usuários (admin) |
+| `GET /api/sansys/status` | `sansysController.status` | Diz se a conexão com o Sansys está configurada (usuário logado) |
+| `GET /api/sansys/analises?desde=AAAA-MM-DD` | `sansysController.analises` | Análises Pendentes |
+| `GET /api/sansys/clientes/:matricula` | `sansysController.cliente` | Busca por matrícula do Redator, do Retorno de Defesa e da Tabela de Multas |
 | `POST /api/gerar` | `aiController.generateNotification` | Redator de Notificação |
 | `POST /api/exportar_word` | `exportInfracaoWord` | Redator de Notificação |
 | `POST /api/exportar_pdf` | `exportInfracaoPdf` | Redator de Notificação |
@@ -240,6 +244,17 @@ No Word, o mesmo objetivo de caber numa folha é buscado de outro jeito, porque 
 
 O `vercel.json` usa `@vercel/node` com `src/index.js` como entrada, roteia todas as requisições para ele e inclui a pasta `public` no pacote. O CORS é aplicado só pelo Express. O back-end lê as variáveis `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `ENCRYPTION_KEY`, `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA` (opcionais), `CORS_ORIGINS`, `PORT`, `DATABASE_SSL` e `TRUST_PROXY` (modelo em `.env.example`). As duas últimas são opcionais e não precisam ser cadastradas na Vercel: sem elas, o SSL só fica desligado para o banco local e a API confia em 1 proxy na Vercel e em nenhum fora dela (`config/proxy.js`). Na Vercel, elas são cadastradas em *Settings → Environment Variables*. O `.env` local está no `.gitignore`.
 
+### 5.8. Réplica do Sansys (`db/sansys.js` e `sansysService.js`)
+
+Conexão opcional, separada do banco de usuários. Sem as variáveis `SANSYS_HOST`, `SANSYS_DATABASE`, `SANSYS_USER` e `SANSYS_PASSWORD`, o sistema funciona só com as planilhas e as telas não mostram nada de novo. É o caso da Vercel, que não alcança a rede da CAJ.
+
+- **Só leitura.** Toda consulta roda numa transação `READ ONLY`, com no máximo 3 conexões, identificadas como `notificacao-caj`, e limite de 30 segundos por consulta (`SANSYS_TIMEOUT_MS`).
+- **Consultas.** Os textos SQL ficam em `src/db/sansys/*.sql`, só no repositório interno (seção 19.3). O código conhece apenas o nome do arquivo, os parâmetros e as colunas devolvidas (`CONSULTAS`, em `db/sansys.js`). Se a TI mudar uma consulta, basta manter esses nomes. Os parâmetros (`:matricula`, `:data_inicio`) são enviados separados do SQL, o que evita injeção.
+- **Datas.** São lidas como texto, no fuso de Brasília, e devolvidas em `DD/MM/AAAA`. Assim, o fuso do servidor não muda o dia.
+- **Cliente.** A matrícula precisa do dígito (`123456-7`), conferido com o do Sansys, para um erro de digitação não trazer outra pessoa. A resposta traz só os campos da notificação, sem CPF, telefone ou e-mail. Se houver mais de um morador ou hidrômetro ativo, `totalCadastros` é maior que 1 e a tela pede conferência.
+- **Falhas.** Réplica fora do ar ou acesso recusado respondem 503; consulta lenta, 504. A mensagem orienta a usar as planilhas, o detalhe técnico vai só para o log, e o resto do sistema continua funcionando.
+- **Diagnóstico.** `npm run testar-sansys -- <matrícula> <AAAA-MM-DD>` testa a conexão, diz se o servidor é uma réplica e se o usuário é somente leitura e roda as quatro consultas. Mostra só contagens e tempos, sem dados de clientes.
+
 ## 6. Camada de serviços do front-end (`src/services`)
 
 ### 6.0. `auth.ts`, `http.ts` e `usuarios.ts`
@@ -259,6 +274,10 @@ Concentra as chamadas à API. As requisições passam por `apiFetch` (`http.ts`)
 | `exportarParecerWord` / `exportarParecerPDF` | `/exportar_parecer_word` e `/exportar_parecer_pdf` | `Blob` (Ouvidoria e Retorno de Defesa) |
 
 Os tipos `GerarNotificacaoPayload`, `ExportarDocumentoPayload` e `ExportarParecerPayload` descrevem os corpos enviados. No `ExportarParecerPayload` só `texto_final` é obrigatório; a Ouvidoria envia também `numeroProcesso`, `tipoCaso` e `decisao`, e o Retorno de Defesa, `protocolo`, `autoInfracao` e `matricula`. Em caso de erro HTTP, todas as funções chamam `throwApiError` (`http.ts`), que lança o `detail` devolvido pela API. Se a resposta não trouxer `detail`, usa uma mensagem padrão. Assim, uma chave do Gemini inválida aparece ao usuário com a mensagem real, e não como erro de comunicação. As telas incluem essa mensagem nos alertas de falha de download.
+
+### 6.1.1. `sansys.ts`
+
+`obterStatusSansys` diz se o servidor tem a conexão configurada (consultado uma vez por carregamento da página; em caso de erro, `false`). `buscarAnalisesSansys` e `buscarClienteSansys` chamam as rotas da seção 5.8.
 
 ### 6.2. `notificacoes.ts`
 
@@ -450,6 +469,8 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 - As regras de filtro e ordenação ficam em `utils/controleAnalises.ts` (seção 7.5).
 - Grava resultados, filtros e ordenação no `localStorage` quando algum deles muda. A lista filtrada não é gravada, porque pode ser recalculada.
 
+- `buscarDoSansys` busca os mesmos dados na réplica (seção 5.8) e os entrega a `cruzarDados`, a mesma função usada com as planilhas. Por isso as regras de prazo e de padronização são idênticas. A tela mostra a origem da tabela (Planilhas ou Sansys) e a hora, e as planilhas já carregadas continuam disponíveis para comparar.
+
 ### 10.5. `useProcessoOuvidoria`
 
 O maior hook do sistema. Concentra:
@@ -470,8 +491,12 @@ Hook reutilizável que leva para Retorno de Defesa e Tabela de Multas o mesmo tr
 
 - **Importar do Controle de Análises:** usa `importarCasosDoControleAnalises` (seção 7.5), a mesma função do Redator, que já devolve os casos em Matrícula, Responsável, Código e Status. Avisa por modal se não houver dados ou se a tabela estiver vazia.
 - **Lote por responsável:** lista os responsáveis, seleciona o primeiro caso do escolhido e navega entre os casos dele (`navegarCaso`, anterior e próximo).
-- **Busca do cliente:** procura a matrícula na base de clientes do IndexedDB, que só pode ser carregada no Redator. Se a base não foi carregada, o botão Buscar fica desabilitado e explica o motivo.
+- **Busca do cliente:** usa o `useBuscaCliente` (seção 10.7). A planilha só pode ser carregada no Redator. Sem Sansys e sem planilha, o botão Buscar fica desabilitado e explica o motivo.
 - `limparFiltro` zera lote, responsável, matrícula e dados do cliente.
+
+### 10.7. `useBuscaCliente`
+
+Busca por matrícula compartilhada pelo Redator e pelo filtro em lote. Com o Sansys configurado, consulta o Sansys; se ele falhar e houver planilha carregada, usa a planilha e avisa. Sem o Sansys configurado, usa só a planilha. Ao trocar de caso depressa, só a busca mais recente vale, para que os dados de um cliente não entrem na notificação de outro. O Redator não gera nem exporta enquanto a busca não termina.
 
 ## 11. Componentes
 
@@ -545,7 +570,7 @@ Acima dos blocos numerados fica o **Filtro de Matrícula** (seção 10.6), para 
 
 ### 12.4. Análises Pendentes (`ControleAnalises`)
 
-1. **Importação de Relatórios.** Três campos de upload (`.csv`, `.xlsx` ou `.xls`): Relatório **OP00002** (obrigatório), **989 Cliente** e **989 CAJ**. O botão de processamento só habilita com a OP00002 carregada.
+1. **Importação de Relatórios.** Três campos de upload (`.csv`, `.xlsx` ou `.xls`): Relatório **OP00002** (obrigatório), **989 Cliente** e **989 CAJ**. O botão de processamento só habilita com a OP00002 carregada. Com a conexão do Sansys configurada, aparece também **Buscar do Sansys**, que dispensa as planilhas. O campo **Padronizações desde** limita a busca das padronizações (padrão: um ano atrás); as análises em aberto vêm todas.
 2. **Indicadores e Monitoramento Detalhado.** Cartões com o total de análises, as padronizadas e as vencidas, mais um quarto indicador, e uma barra de proporção. A tabela lista todas as análises, da mais atrasada para a mais recente, com filtros (busca global, código, status do cliente, situação da OS, responsável, situação) e ordenação clicável nas colunas: data de abertura, código, matrícula, status do cliente, status da CAJ, situação da OS, padronizado, dias transcorridos, dias de atraso, situação e funcionário.
 
 **Prazos por código de serviço (dias úteis):**
@@ -725,7 +750,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 - Sem `ENCRYPTION_KEY`, ninguém consegue salvar a chave do Gemini. Em bancos criados antes desta versão, rode no SQL Editor do Supabase: `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS gemini_api_key_enc TEXT;`
 - Sem `DATABASE_URL` e `JWT_SECRET`, ninguém consegue fazer login.
 - Publicação: dois projetos na Vercel, um para cada pasta. O back-end usa o `vercel.json` existente e precisa das variáveis de ambiente da seção 5.7.
-- Está planejada a mudança para um servidor interno da CAJ, com dados vindos direto do Sansys (seção 19).
+- Está planejada a mudança para um servidor interno da CAJ, com dados vindos direto do Sansys (seção 19). As variáveis `SANSYS_*` já existem nos `.env.example` e podem ficar vazias.
 
 ## 17. Pontos de atenção e dívida técnica
 
@@ -810,7 +835,7 @@ Continuam abertos nas seções 17.1 a 17.3 pelo que falta.
 
 ## 19. Evolução planejada: Docker, servidor interno e dados do Sansys
 
-**Situação em dezembro/2026:** a etapa 1 (Docker) está pronta; as etapas 2 e 3 ainda não foram implementadas.
+**Situação em dezembro/2026:** a etapa 1 (Docker) está pronta; na etapa 2, o código está pronto e testado com dados fictícios, e falta validar na réplica, o que depende da TI; a etapa 3 ainda não começou.
 
 > Este arquivo está num repositório público. Não registre aqui endereços internos, usuários, senhas, tokens nem a estrutura do banco do Sansys.
 
@@ -848,7 +873,7 @@ Não depende da rede da CAJ. Pode ser feita e testada em qualquer computador com
 
 ### 19.3. Etapa 2: consultas ao Sansys
 
-O código pode ser escrito com dados fictícios. O teste real depende da rede da CAJ e da liberação da TI.
+O código foi escrito e testado com dados fictícios em 11/12/2026. O teste real depende da rede da CAJ e da liberação da TI.
 
 | Planilha atual | Consulta | Usada em |
 | --- | --- | --- |
@@ -860,15 +885,36 @@ O código pode ser escrito com dados fictícios. O teste real depende da rede da
 As consultas já estão escritas, na branch `feature/consultas-sansys`, que fica **só no repositório interno (Gitea)**. Foram testadas apenas com dados fictícios.
 
 - [ ] **Validar as consultas** na réplica e comparar com planilhas do mesmo período.
-- [ ] **Segunda conexão:** pool próprio, com variáveis próprias, sessão somente leitura, poucas conexões e limite de tempo por consulta.
-- [ ] **Rotas na API:** uma para as análises e outra para o cliente por matrícula, só para usuários logados e com parâmetros separados do texto SQL, para evitar injeção de SQL.
-- [ ] **Análises Pendentes:** botão **Buscar do Sansys**, reaproveitando as regras de prazo e de padronização que já existem no front-end.
-- [ ] **Busca por matrícula:** consultar um cliente por vez, sem baixar a base inteira e sem trazer CPF, telefone ou e-mail.
-- [ ] **Datas:** o banco não devolve `DD/MM/AAAA`, o formato que a tela espera. Converter antes de calcular os prazos, senão as análises ficam como **Data inválida**.
-- [ ] **Planilhas:** manter o upload como alternativa até a equipe validar os resultados.
-- [ ] **Falhas:** se a réplica não responder, mostrar uma mensagem clara e deixar o resto do sistema funcionando.
+- [x] **Segunda conexão:** pool próprio, com variáveis próprias, sessão somente leitura, poucas conexões e limite de tempo por consulta.
+- [x] **Rotas na API:** uma para as análises e outra para o cliente por matrícula, só para usuários logados e com parâmetros separados do texto SQL, para evitar injeção de SQL.
+- [x] **Análises Pendentes:** botão **Buscar do Sansys**, reaproveitando as regras de prazo e de padronização que já existem no front-end.
+- [x] **Busca por matrícula:** consultar um cliente por vez, sem baixar a base inteira e sem trazer CPF, telefone ou e-mail.
+- [x] **Datas:** o banco não devolve `DD/MM/AAAA`, o formato que a tela espera. Converter antes de calcular os prazos, senão as análises ficam como **Data inválida**.
+- [x] **Planilhas:** manter o upload como alternativa até a equipe validar os resultados.
+- [x] **Falhas:** se a réplica não responder, mostrar uma mensagem clara e deixar o resto do sistema funcionando.
 
 **Pronto quando:** os resultados de Análises Pendentes forem iguais pela planilha e pelo botão, no mesmo dia.
+
+**Testado em 11/12/2026**, com um PostgreSQL temporário de tabelas e dados inventados e as consultas da branch interna: tabela de Análises Pendentes idêntica pela planilha e pelo botão; busca por matrícula no Redator e no Retorno de Defesa; troca rápida de casos; réplica fora do ar, lenta e caindo no meio da consulta; senha errada; gravação recusada pela transação; e telas iguais às de antes sem as variáveis `SANSYS_*`.
+
+#### O que pedir à TI
+
+1. Endereço, porta, nome do banco e, se não for o padrão, o *schema* das tabelas.
+2. Usuário próprio do sistema, só de leitura, e a senha, por um canal seguro.
+3. Se a conexão exige SSL.
+4. Liberação de rede do computador de desenvolvimento e, depois, do servidor até a réplica.
+5. As respostas pendentes da seção 19.5.
+
+#### Roteiro quando a TI responder
+
+O teste é feito na branch `feature/consultas-sansys`, já com a `develop` dentro dela, porque as consultas só existem ali. Ela vai só para o Gitea (`git push gitea`), nunca para o `origin`.
+
+1. Preencher as variáveis `SANSYS_*` em `backend-caj/.env`.
+2. Em `backend-caj`, rodar `npm run testar-sansys -- <matrícula> <AAAA-MM-DD>`. Com Docker: `docker compose exec backend node scripts/testar-sansys.js <matrícula> <AAAA-MM-DD>`, com as variáveis no `.env` da raiz.
+3. Corrigir o que aparecer como **FALHA**. “Tabela não encontrada” costuma ser o `SANSYS_SCHEMA`; “permission denied” é permissão a pedir à TI.
+4. Abrir o sistema com o back-end local (`VITE_API_URL=http://localhost:3000/api` no `.env` do front-end).
+5. Em Análises Pendentes, processar as planilhas extraídas no dia e depois clicar em **Buscar do Sansys**, com **Padronizações desde** igual à data inicial usada nos relatórios. Os indicadores e a tabela devem ser iguais.
+6. Buscar algumas matrículas e comparar nome, endereço, CEP, categoria e hidrômetro com a planilha do cliente.
 
 ### 19.4. Etapa 3: implantação no servidor da CAJ
 
@@ -888,7 +934,7 @@ As consultas já estão escritas, na branch `feature/consultas-sansys`, que fica
 | Servidor: sistema operacional, Docker, acesso à réplica e saída para a internet (Gemini) | TI | Aguardando |
 | Endereço do sistema, HTTPS e backup | TI | Aguardando |
 | Regra de “padronizada”: a seção 12.4 estava diferente do código | – | Resolvido: a regra foi mudada de propósito em 03/11/2026, e a seção 12.4 foi corrigida |
-| Uma padronização executada anos antes da análise ainda conta como “padronizada”? | Usuários | Aguardando |
+| Uma padronização executada anos antes da análise ainda conta como “padronizada”? | Usuários | Aguardando. Até lá, o botão busca as do último ano, e a data pode ser trocada na tela |
 | A Base de Dados do Cliente usada hoje é o próprio 075 ou uma planilha ajustada? | Equipe | Aguardando |
 | Nome na notificação: morador (como hoje) ou proprietário? | Equipe | Aguardando |
 | Levar o banco de usuários do Supabase para o servidor da CAJ | Equipe | Recomendado, a decidir |
