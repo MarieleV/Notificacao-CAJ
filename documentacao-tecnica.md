@@ -897,6 +897,8 @@ As consultas já estão escritas, na branch `feature/consultas-sansys`, que fica
 
 **Testado em 11/12/2026**, com um PostgreSQL temporário de tabelas e dados inventados e as consultas da branch interna: tabela de Análises Pendentes idêntica pela planilha e pelo botão; busca por matrícula no Redator e no Retorno de Defesa; troca rápida de casos; réplica fora do ar, lenta e caindo no meio da consulta; senha errada; gravação recusada pela transação; e telas iguais às de antes sem as variáveis `SANSYS_*`.
 
+Para quem vai continuar a integração, o guia `guia-planilhas-para-banco.md` explica como cada coluna das planilhas é lida e qual coluna das consultas a substitui.
+
 #### O que pedir à TI
 
 1. Endereço, porta, nome do banco e, se não for o padrão, o *schema* das tabelas.
