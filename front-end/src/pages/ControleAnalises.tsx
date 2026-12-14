@@ -7,7 +7,6 @@ import {
 import { SectionBlock } from "./../components/shared/SectionBlock";
 import { Alert, Badge, Button, FeedbackModal, inputClass, PageHeader } from "./../components/shared/ui";
 import { useControleAnalises, AnaliseProcessada } from "./../hooks/useControleAnalises";
-import { avisoForaDaFaixaDeFeriados, foraDaFaixaDeFeriados, parseFullDate } from "./../utils/dates";
 
 class ComponenteProtegido extends Component<{children: ReactNode}, {hasError: boolean}> {
   constructor(props: {children: ReactNode}) {
@@ -61,12 +60,6 @@ function ControleAnalisesConteudo() {
   const diasAtrasoTotal = vencidasArr.reduce((acc, curr) => acc + curr.diasAtraso, 0);
   const mediaAtraso = qtdVencidas > 0 ? Math.round(diasAtrasoTotal / qtdVencidas) : 0;
   const maxAtraso = qtdVencidas > 0 ? Math.max(...vencidasArr.map(v => v.diasAtraso)) : 0;
-
-  // Análises cujo período (abertura até hoje) sai da lista de feriados (PA-06).
-  const hoje = new Date();
-  const qtdForaDaLista = hook.resultados.filter(
-    (r) => foraDaFaixaDeFeriados(parseFullDate(r.dataAbertura), hoje)
-  ).length;
 
   const SortIcon = ({ columnKey }: { columnKey: keyof AnaliseProcessada }) => {
     if (hook.sortConfig.key !== columnKey) return <ArrowUpDown size={12} className="opacity-0 group-hover:opacity-40 transition-opacity ml-1" />;
@@ -190,13 +183,6 @@ function ControleAnalisesConteudo() {
                     ? "1 análise tem data de abertura ilegível e ficou sem cálculo de prazo."
                     : `${qtdDataInvalida} análises têm data de abertura ilegível e ficaram sem cálculo de prazo.`}{" "}
                   Elas aparecem como “Data inválida”. Confira a coluna de data na planilha (formato DD/MM/AAAA).
-                </Alert>
-              )}
-
-              {qtdForaDaLista > 0 && (
-                <Alert tone="warning">
-                  {qtdForaDaLista === 1 ? "1 análise tem" : `${qtdForaDaLista} análises têm`} período fora da lista de feriados.{" "}
-                  {avisoForaDaFaixaDeFeriados()}
                 </Alert>
               )}
 
