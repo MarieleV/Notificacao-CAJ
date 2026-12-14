@@ -1,10 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
-<<<<<<< HEAD
-import { formatFullDate, getBusinessDaysDifference, parseFullDate } from "../utils/dates";
-=======
-import { parseFullDate } from "../utils/dates";
->>>>>>> hotfix/atraso-dias-corridos
+import { formatFullDate, parseFullDate } from "../utils/dates";
 import {
   AnaliseProcessada,
   CONTROLE_ANALISES_KEY,

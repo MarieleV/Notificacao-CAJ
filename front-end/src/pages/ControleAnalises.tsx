@@ -203,20 +203,10 @@ function ControleAnalisesConteudo() {
                 </Alert>
               )}
 
-<<<<<<< HEAD
-              {qtdForaDaLista > 0 && (
-                <Alert tone="warning">
-                  {qtdForaDaLista === 1 ? "1 análise tem" : `${qtdForaDaLista} análises têm`} período fora da lista de feriados.{" "}
-                  {avisoForaDaFaixaDeFeriados()}
-                </Alert>
-              )}
-
               {hook.origemResultados && (
                 <p className="text-xs text-ink-muted">Origem dos dados abaixo: <span className="font-medium text-ink-body">{hook.origemResultados}</span></p>
               )}
 
-=======
->>>>>>> hotfix/atraso-dias-corridos
               {/* ─── DASHBOARD DE KPIs ─── */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-slideUp">
                 
