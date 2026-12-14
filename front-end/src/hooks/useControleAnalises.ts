@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
+<<<<<<< HEAD
 import { formatFullDate, getBusinessDaysDifference, parseFullDate } from "../utils/dates";
+=======
+import { parseFullDate } from "../utils/dates";
+>>>>>>> hotfix/atraso-dias-corridos
 import {
   AnaliseProcessada,
   CONTROLE_ANALISES_KEY,
@@ -18,16 +22,17 @@ export type { AnaliseProcessada };
 export type FileModalType = "success" | "warning" | "error";
 export interface FileModalState { type: FileModalType; message: string; }
 
-const PRAZOS_SERVICO: Record<string, number> = {
-  "426": 90,
-  "427": 15,
-  "1010": 1,
-  "20000": 1,
-  "20001": 1,
-  "20002": 1,
-  "20003": 1,
-  "3769": 1
-};
+// Códigos de serviço acompanhados na tela. Análises de outros códigos são ignoradas.
+const CODIGOS_ACOMPANHADOS = ["426", "427", "1010", "3769", "20000", "20001", "20002", "20003"];
+
+// Prazo de todas as análises: 15 dias corridos a partir da abertura. A partir do 16º dia, conta atraso.
+const PRAZO_DIAS_CORRIDOS = 15;
+
+/** Dias corridos entre a abertura e hoje (dia da abertura = 0). Calculado pelo calendário, sem horas. */
+function diasCorridosDesde(abertura: Date, hoje: Date): number {
+  const dia = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.max(0, Math.round((dia(hoje) - dia(abertura)) / 86400000));
+}
 
 // LISTA DE CÓDIGOS APROVADOS PARA O CODIGO_ENCERRAMENTO_OS DA 344v3setor
 const CODIGOS_APROVADOS_CAJ = [
@@ -260,7 +265,7 @@ export function useControleAnalises() {
       registrar989Cliente(linhasCliente, mapStatusCliente);
       registrarPlanilhaCAJ(linhasCAJ, mapStatusCAJ, mapCodigosCAJ);
 
-      const hojeStr = new Date().toLocaleDateString("pt-BR");
+      const hoje = new Date();
       const processados: AnaliseProcessada[] = [];
 
       linhasOP.forEach((row, index) => {
@@ -275,16 +280,16 @@ export function useControleAnalises() {
         const codigoServico = servicoRaw.split("-")[0].trim().split(" ")[0];
         const funcionario = funcionarioRaw.replace(/^\d+-/, "").trim();
 
-        const prazoEsperado = PRAZOS_SERVICO[codigoServico];
-        if (!prazoEsperado) return; 
+        if (!CODIGOS_ACOMPANHADOS.includes(codigoServico)) return;
 
         // Data de abertura ilegível: não calcula o prazo e marca a análise, em vez de
-        // contar 0 dia útil e mostrá-la como "No Prazo" (PA-05).
-        const dataValida = parseFullDate(dataAberturaLimpa) !== null;
+        // contar 0 dia e mostrá-la como "No Prazo" (PA-05).
+        const dataAbertura = parseFullDate(dataAberturaLimpa);
+        const dataValida = dataAbertura !== null;
 
-        const diasTranscorridos = dataValida ? getBusinessDaysDifference(dataAberturaLimpa, hojeStr) : 0;
-        // O "+1" no atraso é regra de negócio confirmada pela CAJ (PA-05).
-        const diasAtraso = diasTranscorridos > prazoEsperado ? (diasTranscorridos - prazoEsperado) + 1 : 0;
+        // Exemplo: aberta em 01/12, o prazo vai até 16/12; em 17/12 o atraso é +1 dia.
+        const diasTranscorridos = dataAbertura ? diasCorridosDesde(dataAbertura, hoje) : 0;
+        const diasAtraso = Math.max(0, diasTranscorridos - PRAZO_DIAS_CORRIDOS);
 
         const situacao: AnaliseProcessada["situacao"] = !dataValida ? "Data inválida" : diasAtraso > 0 ? "Vencida" : "No Prazo";
         
