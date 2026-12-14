@@ -46,13 +46,7 @@ Cada linha é uma análise em aberto, e cada linha vira uma linha da tabela da t
 | Responsável | `Funcionário / Equipe` | Tira o número do começo: `12-Fulana` vira `Fulana` |
 | Situação da OS | `Situação` ou `Situacao` | Só exibe e filtra; vazio vira `—` |
 
-**Linhas descartadas:** as de código sem prazo cadastrado. Só entram estes códigos:
-
-| Código | Prazo (dias úteis) |
-| --- | --- |
-| 426 | 90 |
-| 427 | 15 |
-| 1010, 3769, 20000, 20001, 20002, 20003 | 1 |
+**Linhas descartadas:** as de códigos que a tela não acompanha. Só entram 426, 427, 1010, 3769, 20000, 20001, 20002 e 20003.
 
 #### Planilha 989 Status Cliente: padronizações em andamento (opcional)
 
@@ -80,8 +74,8 @@ Se a matrícula aparece em várias linhas válidas, a situação “encerrado - 
 
 #### Regras aplicadas depois de juntar as três
 
-- **Dias transcorridos:** dias úteis entre a data de abertura e hoje, sem fins de semana nem os feriados da lista em `front-end/src/utils/dates.ts`.
-- **Atraso:** se os dias transcorridos passam do prazo, atraso = (transcorridos − prazo) + 1 e a situação é **Vencida**; senão, **No Prazo**. O “+1” é regra da CAJ.
+- **Corridos:** dias corridos entre a data de abertura e hoje, contando sábados, domingos e feriados. O dia da abertura é o dia 0.
+- **Atraso:** o prazo é de **15 dias corridos** para todos os códigos. Passando disso, cada dia a mais é um dia de atraso e a situação é **Vencida**; senão, **No Prazo**. Exemplo: aberta em 01/12, o prazo vai até 16/12, e em 17/12 o atraso é +1 dia. A regra vale desde dezembro/2026; antes, o prazo era em dias úteis e variava por código.
 - **Padronizada:** sim, se a matrícula tem uma situação válida na 989 **ou** está “encerrado - executado” com código aprovado na 344.
 
 ### 2.2. Base de Dados do Cliente (relatório 075)
@@ -165,7 +159,7 @@ O passo a passo completo está na seção 19.3 da `documentacao-tecnica.md`. Em 
 | Leitura da Base de Dados do Cliente | `front-end/src/hooks/useRedatorNotificacao.ts` (`handleFileUpload`) |
 | Busca por matrícula (Sansys, com a planilha como reserva) | `front-end/src/hooks/useBuscaCliente.ts` |
 | Chamadas da API do Sansys no navegador | `front-end/src/services/sansys.ts` |
-| Contagem de dias úteis e feriados | `front-end/src/utils/dates.ts` |
+| Leitura das datas (`DD/MM/AAAA`) | `front-end/src/utils/dates.ts` |
 | Conexão com a réplica e contrato das consultas | `backend-caj/src/db/sansys.js` |
 | Conversões e mensagens de erro | `backend-caj/src/services/sansysService.js` |
 | Rotas | `backend-caj/src/routes/indexRoutes.js` |
