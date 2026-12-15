@@ -287,7 +287,7 @@ function Sessao2TipoInfracao({ state }: { state: ProcessoState }) {
 function Sessao3Veredicto({ state }: { state: ProcessoState }) {
   const {
     showSessao3, numSessao3, hasDecisaoButtons, decisao, handleDecisaoChange, deferirMotivo,
-    setDeferirMotivo, setFatoNovoStatus, fatoNovoStatus, faturaQuitada, setFaturaQuitada,
+    setDeferirMotivo, setFatoNovoStatus, fatoNovoStatus, faturaQuitada, setFaturaQuitada, perguntaFaturaQuitada,
     hasDefesaToggle, historicoDefesa, setHistoricoDefesa,
     tipoCaso, foiMultado, setFoiMultado
   } = state;
@@ -374,7 +374,7 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
          </div>
       )}
 
-      {hasDecisaoButtons && decisao === "parcial" && tipoCaso !== "corte_cavalete" && (
+      {perguntaFaturaQuitada && (
         <div className="mt-4 p-4 border border-warning-line bg-warning-soft rounded-md animate-slideUp">
           <label className="text-sm font-semibold text-warning mb-2 block">A fatura foi quitada?</label>
           <div className="flex flex-wrap gap-2">
@@ -602,7 +602,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
   const {
     guiaSansysOpen, setGuiaSansysOpen, canalResposta, setCanalResposta, clienteEmail, setClienteEmail,
     clienteTelefone, setClienteTelefone, aplicaIN83, setAplicaIN83, faturaAlterada, setFaturaAlterada,
-    temRestituicao, setTemRestituicao, tipoIndeferido, setTipoIndeferido, statusMulta426, setStatusMulta426,
+    temRestituicao, setRestituicaoGuia, perguntaFaturaQuitada, tipoIndeferido, setTipoIndeferido, statusMulta426, setStatusMulta426,
     numProcesso, decisao, numAutoInfracao, protContatoAtivo, setProtContatoAtivo, morador, generatedText,
     tipoCaso, stripBoldMarkers, getParte2Text, getParte1Text
   } = state;
@@ -677,7 +677,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
               <div>
                 <label className={`${labelClass} !text-success`}>Restituição de Multa?</label>
                 <div className="relative w-full">
-                  <select value={temRestituicao ? "sim" : "nao"} onChange={(e) => setTemRestituicao(e.target.value === "sim")} className={`${inputClass} pr-9 appearance-none cursor-pointer !bg-success-soft !border-success-line focus:!border-success focus:!ring-success/15`}>
+                  <select value={temRestituicao ? "sim" : "nao"} disabled={perguntaFaturaQuitada} onChange={(e) => setRestituicaoGuia(e.target.value === "sim")} className={`${inputClass} pr-9 appearance-none cursor-pointer !bg-success-soft !border-success-line focus:!border-success focus:!ring-success/15`}>
                     <option value="nao">Não</option>
                     <option value="sim">Sim (Solicitar restituição)</option>
                   </select>
@@ -687,6 +687,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                     </svg>
                   </div>
                 </div>
+                {perguntaFaturaQuitada && <p className={hintClass}>Conforme a resposta em “A fatura foi quitada?”, na seção 3.</p>}
               </div>
             )}
             {decisao === "indeferir" && (
