@@ -417,7 +417,7 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
     showDataDecisaoAnterior, dataDecisaoAnterior, setDataDecisaoAnterior, showFaturaReferencia,
     faturaReferencia, setFaturaReferencia, showDefesaCampos, dataDefesa, setDataDefesa,
     protDefesa, setProtDefesa, dataIndeferimento, setDataIndeferimento, protIndeferimento,
-    setProtIndeferimento, showDataRecebimentoAI, dataRecebimentoAI, setDataRecebimentoAI,
+    setProtIndeferimento,
     showTipoRecebimentoAI, tipoRecebimentoAI, setTipoRecebimentoAI
   } = state;
 
@@ -426,7 +426,7 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {showDataGeracaoAI && (
           <div>
-            <label className={labelClass}>Data Geração A.I.</label>
+            <label className={labelClass}>Data Geração A.I. (AR)</label>
             <DatePicker value={dataGeracaoAI} onChange={setDataGeracaoAI} placeholder="DD/MM/AAAA" />
           </div>
         )}
@@ -456,8 +456,17 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
         )}
         {showDataRecebimentoAR && (
           <div>
-            <label className={labelClass}>Data Recebimento AR</label>
+            <label className={labelClass}>Data Recebimento A.I. (AR)</label>
             <DatePicker value={dataRecebimentoAR} onChange={setDataRecebimentoAR} placeholder="DD/MM/AAAA" />
+          </div>
+        )}
+        {showTipoRecebimentoAI && (
+          <div>
+            <label className={labelClass}>Tipo Recebimento A.I. (AR)</label>
+            <select value={tipoRecebimentoAI} onChange={(e) => setTipoRecebimentoAI(e.target.value)} className={inputClass}>
+              <option value="Correios">Correios</option>
+              <option value="Fiscais da CAJ">Fiscais da CAJ</option>
+            </select>
           </div>
         )}
         {showDataAplicacaoSancao && (
@@ -505,21 +514,6 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
           </div>
         )}
 
-        {showDataRecebimentoAI && (
-          <div>
-            <label className={labelClass}>Data Recebimento A.I.</label>
-            <DatePicker value={dataRecebimentoAI} onChange={setDataRecebimentoAI} placeholder="DD/MM/AAAA" />
-          </div>
-        )}
-        {showTipoRecebimentoAI && (
-          <div>
-            <label className={labelClass}>Tipo Recebimento A.I.</label>
-            <select value={tipoRecebimentoAI} onChange={(e) => setTipoRecebimentoAI(e.target.value)} className={inputClass}>
-              <option value="Correios">Correios</option>
-              <option value="Fiscais da CAJ">Fiscais da CAJ</option>
-            </select>
-          </div>
-        )}
       </div>
     </SectionBlock>
   );
