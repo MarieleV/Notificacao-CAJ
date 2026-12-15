@@ -589,11 +589,11 @@ Quando uma matrícula aparece em várias linhas, vale, na planilha do cliente, a
 
 O cabeçalho tem a Calculadora de Dias Úteis e o botão Limpar. A tela tem cinco blocos, com a numeração ajustada conforme o caso.
 
-1. **Dados Globais da Manifestação:** morador (nome padronizado por `formatName`), matrícula, tipo de manifestação, nº do processo, nº do Auto de Infração, funcionário (busca por nome ou matrícula), data de emissão da fatura e data da manifestação. Com as duas datas, a tela avisa se o recurso está fora do prazo de 30 dias úteis.
+1. **Dados Globais da Manifestação:** morador (nome padronizado por `formatName`), matrícula, tipo de manifestação, nº do processo, nº do Auto de Infração, funcionário (busca por nome ou matrícula), data de emissão da fatura e data da manifestação. Com as duas datas, a tela avisa se o recurso está dentro ou fora do prazo de 30 dias úteis, ou se a manifestação é anterior à fatura.
 2. **Tipo de Infração (Objeto):** alterna **Recurso** e **Não é recurso** e escolhe o enquadramento (leitura, serviço, corte, hidrômetro, by-pass, clandestina, LA padronizada, LA cadastral, prorrogação). Para serviço, escolhe-se impedimento voluntário ou involuntário; para corte, cavalete ou ramal. Com a origem **Ouvidoria CAJ** e **Recurso** marcado, os pareceres de leitura, serviço (voluntário e involuntário) e violação de corte usam o mesmo texto do Recurso; só o cabeçalho muda para “À Ouvidoria / Protocolo / Morador cadastrado / Matrícula”.
 3. **Veredicto Final e Conclusão** (ou **Análise de Defesa**): botões **Deferir**, **Deferir Parcialmente** e **Indeferir**, com perguntas de apoio conforme a escolha (motivo do deferimento, fato novo, fatura quitada, houve defesa prévia, foi multado). Em LA padronizada, atualização cadastral e prorrogação, este bloco não aparece, porque os textos não citam defesa prévia.
 4. **Variáveis e Datas da Irregularidade:** mostra apenas os campos que o template escolhido usa (datas de geração do AI, constatação, recebimento do AR, aplicação da sanção, decisão anterior; meses sem acesso; protocolo do serviço; recebedor; referência da fatura; dados da defesa prévia).
-5. **Revisão e Exportação:** gera o parecer (campos obrigatórios: matrícula, nº do processo e a decisão, quando houver botões de decisão), mostra a pré-visualização editável e exporta em PDF ou Word.
+5. **Revisão e Exportação:** gera o parecer (campos obrigatórios: matrícula, nº do processo e, quando houver botões de decisão, a decisão e as perguntas de apoio; o que falta é listado abaixo do botão), mostra a pré-visualização editável e exporta em PDF ou Word.
 
 O painel recolhível **Tratativas de Resposta – Guia Sansys** orienta o pós-decisão. O operador informa canal de resposta (e-mail, telefone ou ambos), contatos, se aplica a IN 83/2025, se a fatura foi alterada, se há restituição de multa e o tipo de indeferimento, e o painel mostra, em blocos editáveis e copiáveis (`EditableCopyBlock`): o texto de encerramento no Sansys (cód. 3773), a geração do cód. 426 (prorrogação de prazo, com o status da multa), a alteração de fatura (cód. 10024/10082, com vencimento da nova fatura 20 dias úteis após a decisão), o e-mail de resposta ao cliente e a abertura do cód. 1073 para contato ativo (cód. 1170). Há também lembretes de anexos (PDF do parecer em todos os casos; PDF da fatura corrigida nos retornos por telefone).
 
@@ -747,7 +747,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 32 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35, 45 e 46) e 16 abertos. Um deles já foi resolvido em parte (seção 17.5): o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48 e PA-49 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
+**Situação em dezembro/2026:** 36 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35, 42, 43, 44, 45, 46 e 47) e 12 abertos. Um deles já foi resolvido em parte (seção 17.5): o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48 e PA-49 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -768,17 +768,12 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-39 | `useProcessoOuvidoria` | Hidrômetro danificado com defesa prévia: o parágrafo cita o inciso XII (impedimento), mas o caso é do inciso VI | Usar o inciso do próprio caso |
 | PA-40 | `useProcessoOuvidoria` | A restituição é informada em dois lugares. No parcial com fatura quitada, o parecer pede a restituição e o guia diz “FAT corrigida”. No fato novo multado, a opção só existe dentro do guia, que começa fechado | Usar uma só resposta para o parecer e o guia |
 | PA-41 | `useProcessoOuvidoria` | Violação de corte, parcial, apenas notificado: o texto usa a fatura, mas o campo não aparece, e sai `[FATURA]` | Mostrar o campo ou tirar a frase da fatura |
-| PA-42 | `ProcessoOuvidoria` | O botão **Visualizar** não sai do modo de edição: a perda de foco muda para a visualização e o clique volta para a edição | Evitar que o clique no botão tire o foco do texto |
-| PA-43 | `useProcessoOuvidoria`, `dates.ts` | Com a manifestação anterior à emissão da fatura, a tela mostra “Dentro do prazo”, porque a diferença ignora a ordem das datas | Avisar que as datas estão invertidas |
-| PA-44 | `ProcessoOuvidoria` | O cartão **Deferir parcialmente** fala em prorrogação de 90 dias, e o parecer concede 60 dias úteis | Corrigir o cartão |
 | PA-48 | `useProcessoOuvidoria` | Dois textos a confirmar. Prorrogação: o texto conta os 60 dias úteis “do prazo de vencimento constante no Auto de Infração”, e a data é calculada a partir de hoje. Não é recurso, deferir por LA padronizada: o texto concede 60 dias para padronizar a quem já padronizou | CAJ informar o que vale em cada caso |
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
 
 ### 17.3. Prioridade baixa (manutenção)
 
-| ID | Onde | Problema | Sugestão |
-| --- | --- | --- | --- |
-| PA-47 | `ProcessoOuvidoria`, `useProcessoOuvidoria` | A matrícula do analista nunca aparece; o botão diz “.doc” e baixa “.docx”; o aviso de campo obrigatório não diz qual falta | Corrigir os três pontos |
+Nenhum item aberto.
 
 ### 17.4. Itens resolvidos
 
@@ -816,6 +811,10 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-35 | “foi confirmed a violação” → “foi confirmada a violação” (violação de corte, parcial) |
 | PA-45 | Campos que apareciam na tela da Ouvidoria e o texto não usava. A tela deixou de mostrar: data e tipo de recebimento no recurso deferido por LA padronizada; fatura no fato novo apenas notificado (e o guia Sansys não cita mais a fatura quando o cliente foi só notificado e o recurso é deferido); data da decisão anterior no corte parcial e no corte deferido apenas notificado; protocolo do serviço quando não é recurso; e a pergunta e os dados da defesa prévia em LA padronizada, atualização cadastral e prorrogação. Em By-pass e Ligação Clandestina, o protocolo do indeferimento passou a entrar no texto e o nº do processo aparece no início (“Recurso protocolo”). Em Hidrômetro danificado, a fatura continua na tela porque o guia Sansys a usa |
 | PA-46 | Português dos pareceres da Ouvidoria revisado: concordância, crase e vírgulas; saiu o “04.” solto do by-pass e foram completadas as frases da atualização cadastral e da prorrogação que terminavam em vírgula. Na violação de corte, parcial, “não é possível” virou “não é possível a exclusão”. Conferido comparando os textos de antes e depois em 84 combinações |
+| PA-42 | O botão **Visualizar** da revisão do parecer volta a sair do modo de edição: o clique não tira mais o foco do texto antes da hora |
+| PA-43 | Com a manifestação anterior à emissão da fatura, a tela mostra o aviso “Confira as datas”, em vez de “Dentro do prazo” |
+| PA-44 | O cartão **Deferir parcialmente** passou a dizer 60 dias úteis, como o parecer |
+| PA-47 | Na Ouvidoria, a matrícula do analista escolhido aparece abaixo do campo; o botão diz “.docx”, o formato que é baixado; e, enquanto faltar algo, o botão de emitir fica desabilitado e a tela lista o que falta (`pendenciasParecer`), no lugar do alerta genérico |
 
 ### 17.5. Itens resolvidos em parte
 
