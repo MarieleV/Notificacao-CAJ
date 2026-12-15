@@ -747,7 +747,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 36 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35, 42, 43, 44, 45, 46 e 47) e 12 abertos. Um deles já foi resolvido em parte (seção 17.5): o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48 e PA-49 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
+**Situação em dezembro/2026:** 40 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35, 38, 39, 40, 41, 42, 43, 44, 45, 46 e 47) e 9 abertos. Um deles já foi resolvido em parte (seção 17.5): o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -764,12 +764,9 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
-| PA-38 | `useProcessoOuvidoria` | O parágrafo da defesa prévia sai repetido em: recurso por fato novo (leitura e serviço); recurso de serviço, indeferir; e não é recurso, leitura e serviço, deferir ou parcial | Manter o parágrafo uma vez só |
-| PA-39 | `useProcessoOuvidoria` | Hidrômetro danificado com defesa prévia: o parágrafo cita o inciso XII (impedimento), mas o caso é do inciso VI | Usar o inciso do próprio caso |
-| PA-40 | `useProcessoOuvidoria` | A restituição é informada em dois lugares. No parcial com fatura quitada, o parecer pede a restituição e o guia diz “FAT corrigida”. No fato novo multado, a opção só existe dentro do guia, que começa fechado | Usar uma só resposta para o parecer e o guia |
-| PA-41 | `useProcessoOuvidoria` | Violação de corte, parcial, apenas notificado: o texto usa a fatura, mas o campo não aparece, e sai `[FATURA]` | Mostrar o campo ou tirar a frase da fatura |
 | PA-48 | `useProcessoOuvidoria` | Dois textos a confirmar. Prorrogação: o texto conta os 60 dias úteis “do prazo de vencimento constante no Auto de Infração”, e a data é calculada a partir de hoje. Não é recurso, deferir por LA padronizada: o texto concede 60 dias para padronizar a quem já padronizou | CAJ informar o que vale em cada caso |
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
+| PA-50 | `useProcessoOuvidoria` | Nos demais pareceres que retiram multa (LA padronizada, violação de corte, atualização cadastral e “não é recurso”), o texto sempre diz que a fatura foi corrigida; se a fatura já foi paga, a restituição só pode ser informada no guia Sansys, e os dois ficam diferentes | CAJ informar se esses pareceres também devem ter a versão com restituição |
 
 ### 17.3. Prioridade baixa (manutenção)
 
@@ -815,6 +812,10 @@ Nenhum item aberto.
 | PA-43 | Com a manifestação anterior à emissão da fatura, a tela mostra o aviso “Confira as datas”, em vez de “Dentro do prazo” |
 | PA-44 | O cartão **Deferir parcialmente** passou a dizer 60 dias úteis, como o parecer |
 | PA-47 | Na Ouvidoria, a matrícula do analista escolhido aparece abaixo do campo; o botão diz “.docx”, o formato que é baixado; e, enquanto faltar algo, o botão de emitir fica desabilitado e a tela lista o que falta (`pendenciasParecer`), no lugar do alerta genérico |
+| PA-38 | O parágrafo da defesa prévia sai uma vez só. No fato novo ficou a versão do Art. 69, que traz a data das sanções, agora com o protocolo do indeferimento; no recurso de serviço indeferido, a que vem antes da decisão; em “não é recurso”, a da parte II |
+| PA-39 | Hidrômetro danificado com defesa prévia cita o inciso VI, com a redação já usada no Retorno de Defesa (`defesas.ts`). Conferir com o texto oficial da Resolução |
+| PA-40 | A pergunta “A fatura foi quitada?” também aparece no fato novo multado, e a resposta vale para o parecer e para o guia Sansys (`perguntaFaturaQuitada` e `temRestituicao`). Nos casos em que o parecer não trata da restituição, ela continua sendo informada no guia (PA-50) |
+| PA-41 | Violação de corte, parcial, apenas notificado: o parecer e o guia Sansys não dizem mais que a fatura foi corrigida, porque ainda não há multa em fatura |
 
 ### 17.5. Itens resolvidos em parte
 
