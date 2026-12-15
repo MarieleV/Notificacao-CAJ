@@ -125,13 +125,13 @@ export function useProcessoOuvidoria() {
   
   const isRecursoLSTC = isRecurso && (isLeitura || isServico || isCorte);
   const isFatoNovo = isRecursoLSTC && decisao === "deferir" && deferirMotivo === "fato_novo";
-  const isLAPadronizadaRecurso = isRecursoLSTC && decisao === "deferir" && deferirMotivo === "la_padronizada";
   const isParcial = isRecursoLSTC && decisao === "parcial";
   const isIndeferir = isRecursoLSTC && decisao === "indeferir";
 
   // Corte agora tem botões de decisão
   const hasDecisaoButtons = isLeitura || isServico || isCorte;
-  const hasDefesaToggle = true; 
+  // LA Padronizada, Atualização Cadastral e Prorrogação: o texto não cita defesa prévia.
+  const hasDefesaToggle = !isSimples;
   const showSessao3 = hasDecisaoButtons || hasDefesaToggle;
 
   const numSessao3 = showSessao3 ? 3 : undefined;
@@ -142,21 +142,23 @@ export function useProcessoOuvidoria() {
   const showDataGeracaoAI = !isSimples && (!isRecursoLSTC || isFatoNovo || isIndeferir || isCorte);
   const showMesesSemAcesso = isLeitura && (!isRecursoLSTC || isFatoNovo || isIndeferir);
   const showDataConstatacao = ((isServico && (!isRecursoLSTC || isFatoNovo || isIndeferir)) || isCorte || isHd || isBypass || isClandestina) && !isSimples;
-  const showProtServico = ((isServico && (!isRecursoLSTC || isFatoNovo || isIndeferir)) || isBypass || isClandestina) && !isSimples;
+  const showProtServico = (isServico && (isFatoNovo || isIndeferir)) || isBypass || isClandestina;
   
   const showRecebedorAR = !isSimples && (!isRecursoLSTC || isIndeferir || isCorte); 
   // A.I. e AR são a mesma entrega: há uma só data de recebimento para todos os textos.
-  const showDataRecebimentoAR = isFatoNovo || isParcial || isLAPadronizadaRecurso || (isIndeferir && (isServico || isLeitura)) || isSimples || isHd || isBypass || isClandestina || isCorte;
+  const showDataRecebimentoAR = isFatoNovo || isParcial || (isIndeferir && (isServico || isLeitura)) || isSimples || isHd || isBypass || isClandestina || isCorte;
   
   const showDataAplicacaoSancao = (isFatoNovo && fatoNovoStatus === "multado") || (!isRecurso && hasDecisaoButtons) || (isCorte && foiMultado === "sim");
-  const showDataDecisaoAnterior = (!isRecurso && decisao === "indeferir" && !isSimples) || (isRecurso && (isBypass || isClandestina || isCorte));
+  const showDataDecisaoAnterior = (!isRecurso && decisao === "indeferir" && !isSimples) || (isRecurso && (isBypass || isClandestina)) ||
+    (isCorte && (isIndeferir || (decisao === "deferir" && foiMultado === "sim")));
   
-  // AJUSTADO: Se for corte e apenas notificado, NÃO mostra Fatura (Competência)
-  const showFaturaReferencia = !isProrrogacao && !isBypass && !isClandestina && !(isCorte && foiMultado === "nao");
+  // Apenas notificado (corte ou fato novo): ainda não há multa em fatura, então NÃO mostra Fatura (Competência)
+  const isApenasNotificado = (isCorte && foiMultado === "nao") || (isFatoNovo && fatoNovoStatus === "notificado");
+  const showFaturaReferencia = !isProrrogacao && !isBypass && !isClandestina && !isApenasNotificado;
   
   const showDefesaCampos = hasDefesaToggle && historicoDefesa === "com_defesa";
   
-  const showTipoRecebimentoAI = isFatoNovo || isParcial || isLAPadronizadaRecurso || (isIndeferir && (isServico || isLeitura)) || isSimples || isCorte || isHd || isBypass || isClandestina || (!isRecurso && (isLeitura || isServico));
+  const showTipoRecebimentoAI = isFatoNovo || isParcial || (isIndeferir && (isServico || isLeitura)) || isSimples || isCorte || isHd || isBypass || isClandestina || (!isRecurso && (isLeitura || isServico));
 
   const isDeferirIncomplete = hasDecisaoButtons && decisao === "deferir" && (!deferirMotivo || (deferirMotivo === "fato_novo" && !fatoNovoStatus));
   const isParcialIncomplete = hasDecisaoButtons && decisao === "parcial" && tipoCaso !== "corte_cavalete" && !faturaQuitada;
@@ -201,7 +203,7 @@ export function useProcessoOuvidoria() {
       let t = "Processo Deferido";
       if (aplicaIN83) t += ", em atendimento a IN 83/2025";
       if (withRestituicao && temRestituicao) t += ". Solicitar restituição das multas pagas pelo e-mail **atendimento@aguasdejoinville.com.br**";
-      else t += `. FAT ${fat} corrigida.`;
+      else t += isApenasNotificado ? "." : `. FAT ${fat} corrigida.`;
       return t;
     }
     if (decisao === "parcial") {
@@ -447,7 +449,7 @@ export function useProcessoOuvidoria() {
       } else if (tipoCaso === "bypass") {
         let textDefesa = "";
         if (historicoDefesa === "com_defesa") {
-          textDefesa = `Foi apresentado Defesa em ${tplDataDefesa} (Prot. ${tplProtDefesa}) e foi indeferida em ${tplDataIndeferimento}, pois segundo a Resolução 19/2019 ARIS no Art. 144. Constitui infração a prática decorrente da ação ou omissão do usuário, relativa ao seguinte fato:`;
+          textDefesa = `Foi apresentado Defesa em ${tplDataDefesa} (Prot. ${tplProtDefesa}) e foi indeferida em ${tplDataIndeferimento} (Prot. ${tplProtIndeferimento}), pois segundo a Resolução 19/2019 ARIS no Art. 144. Constitui infração a prática decorrente da ação ou omissão do usuário, relativa ao seguinte fato:`;
         } else {
           textDefesa = `Como não houve apresentação de defesa, a(s) multa(s) foi/foram aplicada(s), pois segundo a Resolução 19/2019 ARIS no Art. 144. Constitui infração a prática decorrente da ação ou omissão do usuário, relativa ao seguinte fato:`;
         }
@@ -456,7 +458,7 @@ export function useProcessoOuvidoria() {
       } else if (tipoCaso === "clandestina") {
         let textDefesa = "";
         if (historicoDefesa === "com_defesa") {
-          textDefesa = `Foi apresentado Defesa em ${tplDataDefesa} (Prot. ${tplProtDefesa}) e foi indeferida em ${tplDataIndeferimento}`;
+          textDefesa = `Foi apresentado Defesa em ${tplDataDefesa} (Prot. ${tplProtDefesa}) e foi indeferida em ${tplDataIndeferimento} (Prot. ${tplProtIndeferimento})`;
         } else {
           textDefesa = `Como não houve apresentação de defesa, a(s) multa(s) foi/foram aplicada(s),`;
         }
