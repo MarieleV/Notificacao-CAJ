@@ -83,7 +83,7 @@ function Sessao1DadosGlobais({ state }: { state: ProcessoState }) {
     numProcesso, setNumProcesso, numAutoInfracao, setNumAutoInfracao, funcionario,
     setFuncionario, funcionarioBusca, setFuncionarioBusca, setFuncSearchOpen, funcSearchOpen,
     filteredFuncionarios, funcionarioSelecionado, erroFuncionarios, dataEmissaoFatura, setDataEmissaoFatura,
-    dataManifestacao, setDataManifestacao, isForaDoPrazo, diasUteisDif
+    dataManifestacao, setDataManifestacao, isForaDoPrazo, isDentroDoPrazo, isDatasInvertidas, diasUteisDif
   } = state;
 
   return (
@@ -165,6 +165,17 @@ function Sessao1DadosGlobais({ state }: { state: ProcessoState }) {
         </div>
       </div>
 
+      {isDatasInvertidas && (
+        <div role="alert" className="mt-2 flex items-center gap-3 border border-warning-line bg-warning-soft rounded-md pl-3 pr-4 py-2.5 animate-fadeIn">
+          <span className="w-8 h-8 rounded-full bg-white text-warning flex items-center justify-center flex-shrink-0">
+            <AlertTriangle size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-warning">Confira as datas</p>
+            <p className="text-xs text-ink-body">A data da manifestação é anterior à emissão da fatura.</p>
+          </div>
+        </div>
+      )}
       {isForaDoPrazo && (
         <div role="status" className="mt-2 flex items-center gap-3 border border-danger-line bg-danger-soft rounded-md pl-3 pr-4 py-2.5 animate-fadeIn">
           <span className="w-8 h-8 rounded-full bg-white text-danger flex items-center justify-center flex-shrink-0">
@@ -177,7 +188,7 @@ function Sessao1DadosGlobais({ state }: { state: ProcessoState }) {
           <span className="text-[28px] font-semibold text-danger leading-none">{diasUteisDif}<span className="text-xs font-medium ml-1">dias úteis</span></span>
         </div>
       )}
-      {dataManifestacao && dataEmissaoFatura && !isForaDoPrazo && (
+      {isDentroDoPrazo && (
         <div role="status" className="mt-2 flex items-center gap-3 border border-success-line bg-success-soft rounded-md pl-3 pr-4 py-2.5 animate-fadeIn">
           <span className="w-8 h-8 rounded-full bg-white text-success flex items-center justify-center flex-shrink-0">
             <CheckCircle2 size={16} />
@@ -303,7 +314,7 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
                 <Clock className={decisao === "parcial" ? "text-warning" : "text-gray-400"} size={20} />
                 <span className="font-semibold text-sm">2. Deferir parcialmente</span>
               </div>
-              <p className="text-xs text-ink-muted leading-relaxed">Retira as multas atuais mas concede prorrogação de 90 dias.</p>
+              <p className="text-xs text-ink-muted leading-relaxed">Retira as multas atuais mas concede prorrogação de 60 dias úteis.</p>
             </button>
           </div>
 
@@ -521,8 +532,7 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
 
 function SessaoExportacao({ state }: { state: ProcessoState }) {
   const {
-    handleGenerateParecer, hasDecisaoButtons, decisao, isDeferirIncomplete, isParcialIncomplete,
-    matricula, step, reviewMode, setReviewMode, generatedText, setGeneratedText, textAreaRef,
+    handleGenerateParecer, decisao, pendenciasParecer, step, reviewMode, setReviewMode, generatedText, setGeneratedText, textAreaRef,
     renderFormattedPreview, handleCopy, copied, handleDownloadPDF, handleDownloadWord, numSessao5
   } = state;
 
@@ -533,10 +543,13 @@ function SessaoExportacao({ state }: { state: ProcessoState }) {
         icon={Sparkles}
         className="w-full"
         onClick={handleGenerateParecer}
-        disabled={(hasDecisaoButtons && !decisao) || isDeferirIncomplete || isParcialIncomplete || !matricula}
+        disabled={pendenciasParecer.length > 0}
       >
         Emitir minuta de parecer oficial
       </Button>
+      {pendenciasParecer.length > 0 && (
+        <p role="status" className={`${hintClass} text-center`}>Para emitir, falta preencher: {pendenciasParecer.join("; ")}.</p>
+      )}
 
       {step === "generated" && (
         <>
@@ -547,7 +560,8 @@ function SessaoExportacao({ state }: { state: ProcessoState }) {
             className={`animate-slideUp ${decisao === "deferir" ? "!border-success-line" : decisao === "parcial" ? "!border-warning-line" : decisao === "indeferir" ? "!border-danger-line" : "!border-gray-200"}`}
             headerAction={
               <div className="flex items-center gap-2 mt-3 md:mt-0 w-full justify-between md:justify-end">
-                <Button variant="secondary" size="sm" onClick={() => setReviewMode(reviewMode === "preview" ? "edit" : "preview")}>
+                {/* Sem o preventDefault, o clique tira o foco do texto, o onBlur já muda para a visualização e o clique volta para a edição (PA-42). */}
+                <Button variant="secondary" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setReviewMode(reviewMode === "preview" ? "edit" : "preview")}>
                   {reviewMode === "preview" ? "Editar" : "Visualizar"}
                 </Button>
                 <Button variant="secondary" size="sm" onClick={handleCopy} className={copied ? "!text-success !border-success-line" : "text-brand"}>
@@ -574,7 +588,7 @@ function SessaoExportacao({ state }: { state: ProcessoState }) {
                 Baixar em PDF
               </Button>
               <Button size="lg" icon={FileText} className="flex-1" onClick={handleDownloadWord}>
-                Baixar como Word (.doc)
+                Baixar como Word (.docx)
               </Button>
             </div>
           </SectionBlock>

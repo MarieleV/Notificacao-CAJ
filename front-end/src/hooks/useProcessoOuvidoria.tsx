@@ -1,7 +1,7 @@
 // front-end/src/hooks/useProcessoOuvidoria.ts
 import { useState, useRef, useEffect } from "react";
 import { useSessionStorage } from "./useSessionStorage";
-import { calculateEndDate, getBusinessDaysDifference, get60BusinessDaysFromToday } from "../utils/dates";
+import { calculateEndDate, getBusinessDaysDifference, get60BusinessDaysFromToday, parseFullDate } from "../utils/dates";
 import { formatName } from "../utils/masks";
 import { useFuncionarios } from "./useFuncionarios";
 import { DecisaoType, TipoCasoType, DefesaType } from "../services/ouvidoria";
@@ -96,7 +96,12 @@ export function useProcessoOuvidoria() {
   
   // --- CÁLCULOS E DERIVAÇÕES ---
   const diasUteisDif = getBusinessDaysDifference(dataEmissaoFatura, dataManifestacao);
-  const isForaDoPrazo = dataEmissaoFatura && dataManifestacao && diasUteisDif > 30;
+  const emissaoFatura = parseFullDate(dataEmissaoFatura);
+  const manifestacao = parseFullDate(dataManifestacao);
+  // getBusinessDaysDifference ignora a ordem das datas; por isso a inversão é conferida aqui (PA-43).
+  const isDatasInvertidas = !!emissaoFatura && !!manifestacao && manifestacao < emissaoFatura;
+  const isForaDoPrazo = !!emissaoFatura && !!manifestacao && !isDatasInvertidas && diasUteisDif > 30;
+  const isDentroDoPrazo = !!emissaoFatura && !!manifestacao && !isDatasInvertidas && diasUteisDif <= 30;
 
   const durationNum = calcPrazo === "X" ? parseInt(calcCustomPrazo || "0", 10) : parseInt(calcPrazo, 10);
   const calcDataFinal = calculateEndDate(calcDataInicial, durationNum);
@@ -109,7 +114,7 @@ export function useProcessoOuvidoria() {
     return f.nome.toLowerCase().includes(term) || String(f.matricula).includes(term);
   });
 
-  const funcionarioSelecionado = FUNCIONARIOS.find((f) => String(f.matricula) === funcionario);
+  const funcionarioSelecionado = FUNCIONARIOS.find((f) => f.nome === funcionario);
 
   const isLeitura = tipoCaso === "leitura";
   const isServico = tipoCaso === "servico";
@@ -162,6 +167,16 @@ export function useProcessoOuvidoria() {
 
   const isDeferirIncomplete = hasDecisaoButtons && decisao === "deferir" && (!deferirMotivo || (deferirMotivo === "fato_novo" && !fatoNovoStatus));
   const isParcialIncomplete = hasDecisaoButtons && decisao === "parcial" && tipoCaso !== "corte_cavalete" && !faturaQuitada;
+
+  // O que ainda falta para emitir a minuta; a tela mostra esta lista abaixo do botão (PA-47).
+  const pendenciasParecer = [
+    !matricula && "Matrícula",
+    !numProcesso && "Nº do Processo / Manifesto",
+    hasDecisaoButtons && !decisao && "Decisão (deferir, deferir parcialmente ou indeferir)",
+    isDeferirIncomplete && !deferirMotivo && (isCorte ? "Se houve solicitação para padronização" : "Motivo do deferimento"),
+    isDeferirIncomplete && !!deferirMotivo && "Status do cliente",
+    isParcialIncomplete && "Se a fatura foi quitada",
+  ].filter((item): item is string => !!item);
 
   // --- FUNÇÕES E HANDLERS ---
   const handleTipoCasoChange = (val: TipoCasoType) => {
@@ -231,10 +246,7 @@ export function useProcessoOuvidoria() {
   };
 
   const handleGenerateParecer = () => {
-    if (!matricula || !numProcesso || (hasDecisaoButtons && !decisao)) {
-      alert("Por favor, preencha os dados e a decisão de mérito (se aplicável).");
-      return;
-    }
+    if (pendenciasParecer.length > 0) return;
 
     const tplMorador = morador || "[NOME DO MORADOR]";
     const tplMatricula = matricula || "[MATRÍCULA]";
@@ -657,13 +669,13 @@ export function useProcessoOuvidoria() {
     aplicaIN83, setAplicaIN83, temRestituicao, setTemRestituicao, statusMulta426, setStatusMulta426,
     tipoIndeferido, setTipoIndeferido, protContatoAtivo, setProtContatoAtivo, faturaAlterada, setFaturaAlterada,
     calcPrazo, setCalcPrazo, calcCustomPrazo, setCalcCustomPrazo, calcDataInicial, setCalcDataInicial, calcDataFinal,
-    diasUteisDif, isForaDoPrazo, filteredFuncionarios, funcionarioSelecionado, erroFuncionarios,
+    diasUteisDif, isForaDoPrazo, isDentroDoPrazo, isDatasInvertidas, filteredFuncionarios, funcionarioSelecionado, erroFuncionarios,
     isLeitura, isServico, isCorte, isHd, isBypass, isClandestina, isPadronizada, isCadastral, isProrrogacao,
     showSessao3, hasDecisaoButtons, hasDefesaToggle, numSessao3, numSessao4, numSessao5,
     showDataGeracaoAI, showMesesSemAcesso, showDataConstatacao, showProtServico, showRecebedorAR,
     showDataRecebimentoAR, showDataAplicacaoSancao, showDataDecisaoAnterior, showFaturaReferencia,
     showDefesaCampos, showTipoRecebimentoAI,
-    isDeferirIncomplete, isParcialIncomplete,
+    pendenciasParecer,
     handleTipoCasoChange, handleDecisaoChange, getParte1Text, getParte2Text,
     handleGenerateParecer, handleDownloadPDF, handleDownloadWord, handleCopy, renderFormattedPreview, stripBoldMarkers, limparTela
   };
