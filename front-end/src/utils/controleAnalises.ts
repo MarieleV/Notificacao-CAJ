@@ -3,7 +3,7 @@
 // A lista filtrada não é gravada no localStorage: ela é recalculada a partir de
 // `resultados` e dos filtros salvos (PA-12).
 
-import { parseFullDate } from "./dates";
+import { businessDaysBetween, parseFullDate } from "./dates";
 import { estaExpirado } from "./dadosLocais";
 
 export const CONTROLE_ANALISES_KEY = "@ControleAnalises:state";
@@ -22,6 +22,58 @@ export interface AnaliseProcessada {
   statusCAJ: string;
   isPadronizado: boolean;
   situacaoOS: string;
+}
+
+/** Prazo de um código de serviço, em dias úteis ou em dias corridos. */
+interface PrazoServico { dias: number; emDiasUteis: boolean; }
+
+// Códigos de serviço acompanhados na tela e o prazo de cada um. Análises de outros códigos são ignoradas.
+// Os 15 dias corridos valem só para os códigos 20000 em diante; os demais seguem em dias úteis.
+const PRAZOS_SERVICO: Record<string, PrazoServico> = {
+  "426": { dias: 90, emDiasUteis: true },
+  "427": { dias: 15, emDiasUteis: true },
+  "1010": { dias: 1, emDiasUteis: true },
+  "3769": { dias: 1, emDiasUteis: true },
+  "20000": { dias: 15, emDiasUteis: false },
+  "20001": { dias: 15, emDiasUteis: false },
+  "20002": { dias: 15, emDiasUteis: false },
+  "20003": { dias: 15, emDiasUteis: false },
+};
+
+export const isCodigoAcompanhado = (codigo: string): boolean => Object.hasOwn(PRAZOS_SERVICO, codigo);
+export const contaEmDiasUteis = (codigo: string): boolean => isCodigoAcompanhado(codigo) && PRAZOS_SERVICO[codigo].emDiasUteis;
+
+/** Dias corridos entre a abertura e hoje (dia da abertura = 0). Calculado pelo calendário, sem horas. */
+function diasCorridosDesde(abertura: Date, hoje: Date): number {
+  const dia = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.max(0, Math.round((dia(hoje) - dia(abertura)) / 86400000));
+}
+
+/**
+ * Dias transcorridos, atraso e situação de uma análise, conforme o prazo do código.
+ * Data de abertura ilegível: não calcula o prazo e marca a análise, em vez de
+ * contar 0 dia e mostrá-la como "No Prazo" (PA-05).
+ */
+export function calcularPrazoAnalise(
+  codigo: string, dataAbertura: string, hoje: Date
+): Pick<AnaliseProcessada, "diasTranscorridos" | "diasAtraso" | "situacao"> {
+  const abertura = parseFullDate(dataAbertura);
+  if (!abertura) return { diasTranscorridos: 0, diasAtraso: 0, situacao: "Data inválida" };
+
+  const { dias: prazo, emDiasUteis } = PRAZOS_SERVICO[codigo];
+  const hojeSemHora = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const diasTranscorridos = emDiasUteis ? businessDaysBetween(abertura, hojeSemHora) : diasCorridosDesde(abertura, hoje);
+
+  // Dias úteis: o "+1" no atraso é regra de negócio confirmada pela CAJ (PA-05).
+  // Dias corridos: sem o "+1". Aberta em 01/12, o prazo vai até 16/12; em 17/12 o atraso é +1 dia.
+  const diasAtraso = diasTranscorridos > prazo ? diasTranscorridos - prazo + (emDiasUteis ? 1 : 0) : 0;
+  return { diasTranscorridos, diasAtraso, situacao: diasAtraso > 0 ? "Vencida" : "No Prazo" };
+}
+
+/** Ordem inicial: vencidas (maior atraso primeiro), depois as de data inválida, depois no prazo. */
+export function compararUrgencia(a: AnaliseProcessada, b: AnaliseProcessada): number {
+  const ordemSituacao: Record<AnaliseProcessada["situacao"], number> = { "Vencida": 0, "Data inválida": 1, "No Prazo": 2 };
+  return ordemSituacao[a.situacao] - ordemSituacao[b.situacao] || b.diasAtraso - a.diasAtraso;
 }
 
 export interface FiltrosControle {
@@ -108,6 +160,8 @@ export function sortConfigDoEstadoSalvo(saved: any): SortConfig {
  * Lê o estado salvo pelo Controle de Análises. Devolve `null` se não houver nada salvo,
  * se o conteúdo estiver corrompido ou se tiver mais de 7 dias sem atualização; nos dois
  * últimos casos, apaga o que estava salvo (PA-12).
+ * Os prazos são recalculados na leitura, para valerem a regra e a data de hoje, e não as do dia
+ * em que as planilhas foram processadas.
  */
 export function lerEstadoSalvoControle(): any | null {
   try {
@@ -117,6 +171,13 @@ export function lerEstadoSalvoControle(): any | null {
     if (estaExpirado(saved?.salvoEm)) {
       localStorage.removeItem(CONTROLE_ANALISES_KEY);
       return null;
+    }
+    if (Array.isArray(saved?.resultados)) {
+      const hoje = new Date();
+      saved.resultados = (saved.resultados as AnaliseProcessada[])
+        .filter((r) => isCodigoAcompanhado(r.codigoServico))
+        .map((r) => ({ ...r, ...calcularPrazoAnalise(r.codigoServico, r.dataAbertura, hoje) }))
+        .sort(compararUrgencia);
     }
     return saved;
   } catch (error) {

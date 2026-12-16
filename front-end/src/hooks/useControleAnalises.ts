@@ -5,7 +5,10 @@ import {
   AnaliseProcessada,
   CONTROLE_ANALISES_KEY,
   SortConfig,
+  calcularPrazoAnalise,
+  compararUrgencia,
   filtrarAnalises,
+  isCodigoAcompanhado,
   lerEstadoSalvoControle,
   ordenarAnalises,
 } from "../utils/controleAnalises";
@@ -17,18 +20,6 @@ export type { AnaliseProcessada };
 
 export type FileModalType = "success" | "warning" | "error";
 export interface FileModalState { type: FileModalType; message: string; }
-
-// Códigos de serviço acompanhados na tela. Análises de outros códigos são ignoradas.
-const CODIGOS_ACOMPANHADOS = ["426", "427", "1010", "3769", "20000", "20001", "20002", "20003"];
-
-// Prazo de todas as análises: 15 dias corridos a partir da abertura. A partir do 16º dia, conta atraso.
-const PRAZO_DIAS_CORRIDOS = 15;
-
-/** Dias corridos entre a abertura e hoje (dia da abertura = 0). Calculado pelo calendário, sem horas. */
-function diasCorridosDesde(abertura: Date, hoje: Date): number {
-  const dia = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  return Math.max(0, Math.round((dia(hoje) - dia(abertura)) / 86400000));
-}
 
 // LISTA DE CÓDIGOS APROVADOS PARA O CODIGO_ENCERRAMENTO_OS DA 344v3setor
 const CODIGOS_APROVADOS_CAJ = [
@@ -52,7 +43,8 @@ function loadSavedState() {
 }
 
 export function useControleAnalises() {
-  const savedState = loadSavedState();
+  // Lido uma vez só: a leitura recalcula os prazos de todas as análises salvas.
+  const [savedState] = useState(loadSavedState);
 
   const [loading, setLoading] = useState(false);
   const [fileModal, setFileModal] = useState<FileModalState | null>(null);
@@ -276,18 +268,9 @@ export function useControleAnalises() {
         const codigoServico = servicoRaw.split("-")[0].trim().split(" ")[0];
         const funcionario = funcionarioRaw.replace(/^\d+-/, "").trim();
 
-        if (!CODIGOS_ACOMPANHADOS.includes(codigoServico)) return;
+        if (!isCodigoAcompanhado(codigoServico)) return;
 
-        // Data de abertura ilegível: não calcula o prazo e marca a análise, em vez de
-        // contar 0 dia e mostrá-la como "No Prazo" (PA-05).
-        const dataAbertura = parseFullDate(dataAberturaLimpa);
-        const dataValida = dataAbertura !== null;
-
-        // Exemplo: aberta em 01/12, o prazo vai até 16/12; em 17/12 o atraso é +1 dia.
-        const diasTranscorridos = dataAbertura ? diasCorridosDesde(dataAbertura, hoje) : 0;
-        const diasAtraso = Math.max(0, diasTranscorridos - PRAZO_DIAS_CORRIDOS);
-
-        const situacao: AnaliseProcessada["situacao"] = !dataValida ? "Data inválida" : diasAtraso > 0 ? "Vencida" : "No Prazo";
+        const { diasTranscorridos, diasAtraso, situacao } = calcularPrazoAnalise(codigoServico, dataAberturaLimpa, hoje);
         
         const statusCliente = mapStatusCliente.get(matricula) || "—";
         const statusCAJ = mapStatusCAJ.get(matricula) || "—";
@@ -317,13 +300,7 @@ export function useControleAnalises() {
         });
       });
 
-      // Ordem inicial: vencidas (maior atraso primeiro), depois as de data inválida, depois no prazo.
-      const ordemSituacao: Record<AnaliseProcessada["situacao"], number> = { "Vencida": 0, "Data inválida": 1, "No Prazo": 2 };
-      processados.sort((a, b) => {
-        const porSituacao = ordemSituacao[a.situacao] - ordemSituacao[b.situacao];
-        if (porSituacao !== 0) return porSituacao;
-        return b.diasAtraso - a.diasAtraso;
-      });
+      processados.sort(compararUrgencia);
 
       setSortConfig({ key: null, direction: 'asc' });
       setResultados(processados);

@@ -8,6 +8,8 @@ import { DatePicker } from "./../components/shared/DatePicker";
 import { SectionBlock } from "./../components/shared/SectionBlock";
 import { Alert, Badge, Button, FeedbackModal, inputClass, labelClass, PageHeader } from "./../components/shared/ui";
 import { useControleAnalises, AnaliseProcessada } from "./../hooks/useControleAnalises";
+import { contaEmDiasUteis } from "./../utils/controleAnalises";
+import { avisoForaDaFaixaDeFeriados, foraDaFaixaDeFeriados, parseFullDate } from "./../utils/dates";
 
 class ComponenteProtegido extends Component<{children: ReactNode}, {hasError: boolean}> {
   constructor(props: {children: ReactNode}) {
@@ -61,6 +63,12 @@ function ControleAnalisesConteudo() {
   const diasAtrasoTotal = vencidasArr.reduce((acc, curr) => acc + curr.diasAtraso, 0);
   const mediaAtraso = qtdVencidas > 0 ? Math.round(diasAtrasoTotal / qtdVencidas) : 0;
   const maxAtraso = qtdVencidas > 0 ? Math.max(...vencidasArr.map(v => v.diasAtraso)) : 0;
+
+  // Análises com prazo em dias úteis cujo período (abertura até hoje) sai da lista de feriados (PA-06).
+  const hoje = new Date();
+  const qtdForaDaLista = hook.resultados.filter(
+    (r) => contaEmDiasUteis(r.codigoServico) && foraDaFaixaDeFeriados(parseFullDate(r.dataAbertura), hoje)
+  ).length;
 
   const SortIcon = ({ columnKey }: { columnKey: keyof AnaliseProcessada }) => {
     if (hook.sortConfig.key !== columnKey) return <ArrowUpDown size={12} className="opacity-0 group-hover:opacity-40 transition-opacity ml-1" />;
@@ -194,6 +202,13 @@ function ControleAnalisesConteudo() {
           {/* SESSÃO DE RESULTADOS */}
           {hook.resultados.length > 0 && (
             <>
+              {qtdForaDaLista > 0 && (
+                <Alert tone="warning">
+                  {qtdForaDaLista === 1 ? "1 análise tem" : `${qtdForaDaLista} análises têm`} período fora da lista de feriados.{" "}
+                  {avisoForaDaFaixaDeFeriados()}
+                </Alert>
+              )}
+
               {qtdDataInvalida > 0 && (
                 <Alert tone="warning">
                   {qtdDataInvalida === 1
@@ -404,7 +419,7 @@ function ControleAnalisesConteudo() {
                         </th>
                         
                         <th className="bg-white shadow-[0_1px_0_0_var(--color-gray-200)] px-2 h-10 text-right group cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => hook.requestSort('diasTranscorridos')}>
-                          <div className="flex items-center justify-end text-[11px] font-semibold text-ink-muted uppercase tracking-wide whitespace-nowrap"><span>Corridos</span> <SortIcon columnKey="diasTranscorridos" /></div>
+                          <div className="flex items-center justify-end text-[11px] font-semibold text-ink-muted uppercase tracking-wide whitespace-nowrap"><span>Decorridos</span> <SortIcon columnKey="diasTranscorridos" /></div>
                         </th>
                         
                         <th className="bg-white shadow-[0_1px_0_0_var(--color-gray-200)] px-2 h-10 text-right group cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => hook.requestSort('diasAtraso')}>
@@ -466,7 +481,7 @@ function ControleAnalisesConteudo() {
                             {row.situacao === "Data inválida" ? (
                               <span className="text-gray-300">—</span>
                             ) : (
-                              <><span>{row.diasTranscorridos}</span> <span>dias</span></>
+                              <><span>{row.diasTranscorridos}</span> <span>{contaEmDiasUteis(row.codigoServico) ? "úteis" : "corridos"}</span></>
                             )}
                           </td>
                           
