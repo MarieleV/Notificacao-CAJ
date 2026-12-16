@@ -2,7 +2,7 @@ import { useRef } from "react";
 import {
   Copy, Download, CheckCircle2,
   ChevronDown, X, FileText, Search,
-  MessageSquareReply, Eraser
+  MessageSquareReply, Eraser, AlertTriangle
 } from "lucide-react";
 
 import { SectionBlock } from "../components/shared/SectionBlock";
@@ -235,6 +235,15 @@ export function RespostaDefesa() {
                 </div>
               }
             >
+              {hook.isTextoDesatualizado && (
+                <div role="alert" className="mb-4 flex items-center gap-3 border border-warning-line bg-warning-soft rounded-md px-4 py-2.5 animate-fadeIn">
+                  <AlertTriangle size={16} className="text-warning flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-warning">Texto desatualizado</p>
+                    <p className="text-xs text-ink-body">Os dados da tela mudaram depois que o texto foi gerado. Gere de novo para atualizar; o que você editou no texto será substituído.</p>
+                  </div>
+                </div>
+              )}
               {hook.reviewMode === "preview" ? (
                 <div
                   onClick={() => hook.setReviewMode("edit")}

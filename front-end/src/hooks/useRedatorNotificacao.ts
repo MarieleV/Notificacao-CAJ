@@ -7,7 +7,7 @@ import { INFRACTION_CODES } from "../services/notificacoes";
 import { gerarNotificacaoApi, exportarWordApi, exportarPdfApi } from "../services/api";
 import { kvGet, kvSet } from "../utils/kvStorage";
 import { avisarFalhaAoSalvar } from "../utils/dadosLocais";
-import { importarCasosDoControleAnalises } from "../utils/controleAnalises";
+import { importarCasosDoControleAnalises, posicaoNoLote } from "../utils/controleAnalises";
 import {
   BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente, buscarClienteNaBase,
 } from "../utils/baseCliente";
@@ -122,6 +122,8 @@ export function useRedatorNotificacao() {
   const [clienteData, setClienteData] = useSessionStorage<ClienteLocalizado>("redator_clienteData", CLIENTE_VAZIO);
 
   const [filtroResponsavel, setFiltroResponsavel] = useSessionStorage("redator_filtroResponsavel", "");
+  // Caso aberto no lote; a matrícula pode se repetir e não serve para saber a posição (PA-52).
+  const [casoAtualId, setCasoAtualId] = useSessionStorage("redator_casoAtualId", "");
   const [processedMatriculas, setProcessedMatriculas] = useSessionStorage<string[]>("redator_processedMatriculas", []);
 
   // COMPUTED STATES
@@ -160,7 +162,7 @@ export function useRedatorNotificacao() {
     : [];
 
   const totalCasos = casosResponsavel.length;
-  const currentCasoIndex = casosResponsavel.findIndex(row => String(row[keyMatriculaResp] || row["Matrícula"] || "") === matricula);
+  const currentCasoIndex = posicaoNoLote(casosResponsavel, casoAtualId, matricula, (row: any) => String(row[keyMatriculaResp] || row["Matrícula"] || ""));
   const isCurrentProcessed = processedMatriculas.includes(matricula);
 
   const esqueceuDeBuscar = matricula.trim() !== "" && matricula !== matriculaBuscada;
@@ -319,6 +321,7 @@ export function useRedatorNotificacao() {
       const casos = excelDataResp.filter(row => String(row[keyResp] || "").trim() === resp);
       if (casos.length > 0) {
         const primeiraMat = String(casos[0][keyMatriculaResp] || casos[0]["Matrícula"] || "");
+        setCasoAtualId(casos[0].uniqueId || "");
         setMatricula(primeiraMat);
         buscarMatricula(primeiraMat);
       }
@@ -337,6 +340,7 @@ export function useRedatorNotificacao() {
     
     const rowData = casosResponsavel[newIndex];
     const novaMatricula = String(rowData[keyMatriculaResp] || rowData["Matrícula"] || "");
+    setCasoAtualId(rowData.uniqueId || "");
     setMatricula(novaMatricula);
     buscarMatricula(novaMatricula);
     setStep("idle");
