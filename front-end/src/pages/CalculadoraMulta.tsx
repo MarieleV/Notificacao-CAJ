@@ -4,16 +4,16 @@ import {
   Droplets, Info, FileText, CheckCircle2, Copy, RefreshCw, Eraser, Plus, UserSearch
 } from "lucide-react";
 
-import { parseMonthYear, labelMonth } from "./../utils/dates";
+import { labelMonth } from "./../utils/dates";
 import { fmtBRL } from "./../utils/masks";
 import { DatePicker } from "./../components/shared/DatePicker";
 import { MonthYearPicker } from "./../components/shared/MonthYearPicker";
 import { MonthYearRangePicker } from "./../components/shared/MonthYearRangePicker";
 import { SectionBlock } from "./../components/shared/SectionBlock";
 import { FiltroMatriculaLote } from "./../components/shared/FiltroMatriculaLote";
-import { Button, buttonClass, inputClass, labelClass, PageHeader, textareaClass } from "./../components/shared/ui";
+import { Alert, Button, buttonClass, inputClass, labelClass, PageHeader, textareaClass } from "./../components/shared/ui";
 
-import { useCalculadoraMulta, ManualRow } from "./../hooks/useCalculadoraMulta";
+import { consumoInvalido, errosDeMes, useCalculadoraMulta, ManualRow } from "./../hooks/useCalculadoraMulta";
 
 // ─── Subcomponentes (DRY) ────────────────────────────────────────────────────
 
@@ -59,13 +59,32 @@ function KpiCard({ title, value, subtitle, icon: Icon, theme }: KpiCardProps) {
   );
 }
 
+// Avisos do laudo: o que corrigir antes de gerar (PA-72) e laudo que não confere mais com as tabelas (PA-70).
+function AvisosLaudo({ problemas, desatualizado }: { problemas: string[]; desatualizado: boolean }) {
+  return (
+    <>
+      {problemas.length > 0 && (
+        <Alert tone="danger" className="mb-3">
+          Corrija a tabela para gerar o laudo: {problemas.slice(0, 5).join("; ")}{problemas.length > 5 ? ` e mais ${problemas.length - 5}` : ""}.
+        </Alert>
+      )}
+      {desatualizado && (
+        <Alert tone="warning" className="mb-3">
+          <strong>Laudo desatualizado.</strong> Os dados da tela mudaram depois que ele foi gerado. Gere de novo para atualizar; o que você editou no texto será substituído.
+        </Alert>
+      )}
+    </>
+  );
+}
+
 // ─── Componente Principal ────────────────────────────────────────────────────
 
 export function CalculadoraMulta() {
   const {
-    waterRows, waterPeriod, setWaterPeriod, waterReportText, setWaterReportText, copiedWater, setCopiedWater, waterResults,
-    sewageRows, sewagePeriod, setSewagePeriod, sewageReportText, setSewageReportText, copiedSewage, setCopiedSewage, sewageResults,
+    waterRows, waterPeriod, setWaterPeriod, waterReportText, setWaterReportText, copiedWater, setCopiedWater, waterResults, waterProblemas, isWaterDesatualizado,
+    sewageRows, sewagePeriod, setSewagePeriod, sewageReportText, setSewageReportText, copiedSewage, setCopiedSewage, sewageResults, sewageProblemas, isSewageDesatualizado,
     aiNumber, setAiNumber, removalDate, setRemovalDate, baseConsumption, setBaseConsumption, postRegRef, setPostRegRef,
+    consumoBaseInvalido, normalizarConsumoBase, colarConsumoBase, normalizarCelula, colarNaCelula,
     handleGeneratePeriod, addRow, removeRow, changeRow, applyFillRange, handleGenerateText, handleCopy, limparTela,
     filtroMatricula
   } = useCalculadoraMulta();
@@ -94,6 +113,7 @@ export function CalculadoraMulta() {
     const rows = type === "water" ? waterRows : sewageRows;
     const period = type === "water" ? waterPeriod : sewagePeriod;
     const setPeriod = type === "water" ? setWaterPeriod : setSewagePeriod;
+    const errosMes = errosDeMes(rows);
     
     return (
       <SectionBlock
@@ -120,7 +140,10 @@ export function CalculadoraMulta() {
 
             <div className="space-y-2">
               {rows.map((row, idx) => {
-                const dateError = row.monthYear.length === 7 && !parseMonthYear(row.monthYear);
+                // Enquanto o mês está sendo digitado numa linha nova, não acusa erro.
+                const linhaVazia = Object.entries(row).every(([campo, v]) => campo === "id" || campo === "monthYear" || v === "");
+                const erroMes = errosMes.get(row.id);
+                const dateError = Boolean(erroMes) && (row.monthYear.length === 7 || !linhaVazia);
                 
                 // Célula inteligente: sabe pular linha e possui o quadradinho de arrastar
                 const renderCell = (field: keyof ManualRow, val: string, placeholder: string, customClass: string) => {
@@ -140,6 +163,12 @@ export function CalculadoraMulta() {
                         id={`input-${type}-${field}-${idx}`} // ID dinâmico para navegação
                         value={val}
                         onChange={(e) => changeRow(row.id, field, e.target.value, type)}
+                        onBlur={() => normalizarCelula(row.id, field, type)}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          colarNaCelula(row.id, field, e.clipboardData.getData("text"), type);
+                        }}
+                        hasError={(field === "consumption" || field === "irregularConsumption") && consumoInvalido(val)}
                         placeholder={placeholder}
                         className={`${customClass} ${isHighlighted ? "!bg-brand-line !border-brand" : ""}`}
                         onKeyDown={(e) => {
@@ -196,7 +225,7 @@ export function CalculadoraMulta() {
                     </div>
                     {dateError && (
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-danger px-1">
-                        <AlertCircle size={12} /> Formato inválido. Use MM/AAAA.
+                        <AlertCircle size={12} /> Corrija: {erroMes}. Use MM/AAAA, um mês por linha.
                       </div>
                     )}
                   </div>
@@ -384,7 +413,15 @@ export function CalculadoraMulta() {
                   </div>
                   <div>
                     <label className={labelClass}>Consumo base (m³)</label>
-                    <input value={baseConsumption} onChange={(e) => setBaseConsumption(e.target.value.replace(/\D/g, ""))} placeholder="Ex: 49" className={inputClass} />
+                    <input
+                      value={baseConsumption}
+                      onChange={(e) => setBaseConsumption(e.target.value)}
+                      onBlur={normalizarConsumoBase}
+                      onPaste={(e) => { e.preventDefault(); colarConsumoBase(e.clipboardData.getData("text")); }}
+                      aria-invalid={consumoBaseInvalido || undefined}
+                      placeholder="Ex: 49"
+                      className={`${inputClass} ${consumoBaseInvalido ? "!border-danger !bg-danger-soft" : ""}`}
+                    />
                   </div>
                   <div>
                     <label className={labelClass}>Mês de Referência</label>
@@ -406,7 +443,7 @@ export function CalculadoraMulta() {
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="text-sm font-semibold text-ink">Laudo de Água</h4>
                     <div className="flex items-center gap-2">
-                      <Button size="sm" icon={RefreshCw} onClick={() => handleGenerateText("water")} disabled={waterRows.length === 0}>
+                      <Button size="sm" icon={RefreshCw} onClick={() => handleGenerateText("water")} disabled={waterRows.length === 0 || waterProblemas.length > 0}>
                         Gerar
                       </Button>
                       <Button variant="secondary" size="sm" onClick={() => handleCopy(waterReportText, setCopiedWater)} disabled={!waterReportText} className={copiedWater ? "!text-success !border-success-line" : "text-brand"}>
@@ -414,6 +451,7 @@ export function CalculadoraMulta() {
                       </Button>
                     </div>
                   </div>
+                  <AvisosLaudo problemas={waterProblemas} desatualizado={isWaterDesatualizado} />
                   <textarea value={waterReportText} onChange={(e) => setWaterReportText(e.target.value)} placeholder={waterRows.length === 0 ? "Adicione meses na tabela de Água e clique em [Gerar]..." : "O texto da Água aparecerá aqui."} rows={12} className={`${textareaClass} px-4 py-3 bg-gray-50 focus:bg-white font-mono text-[13px] resize-none`} spellCheck={false} />
                 </div>
 
@@ -421,7 +459,7 @@ export function CalculadoraMulta() {
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="text-sm font-semibold text-ink">Laudo de Esgoto</h4>
                     <div className="flex items-center gap-2">
-                      <Button size="sm" icon={RefreshCw} onClick={() => handleGenerateText("sewage")} disabled={sewageRows.length === 0}>
+                      <Button size="sm" icon={RefreshCw} onClick={() => handleGenerateText("sewage")} disabled={sewageRows.length === 0 || sewageProblemas.length > 0}>
                         Gerar
                       </Button>
                       <Button variant="secondary" size="sm" onClick={() => handleCopy(sewageReportText, setCopiedSewage)} disabled={!sewageReportText} className={copiedSewage ? "!text-success !border-success-line" : "text-brand"}>
@@ -429,6 +467,7 @@ export function CalculadoraMulta() {
                       </Button>
                     </div>
                   </div>
+                  <AvisosLaudo problemas={sewageProblemas} desatualizado={isSewageDesatualizado} />
                   <textarea value={sewageReportText} onChange={(e) => setSewageReportText(e.target.value)} placeholder={sewageRows.length === 0 ? "Adicione meses na tabela de Esgoto e clique em [Gerar]..." : "O texto do Esgoto aparecerá aqui."} rows={12} className={`${textareaClass} px-4 py-3 bg-gray-50 focus:bg-white font-mono text-[13px] resize-none`} spellCheck={false} />
                 </div>
               </div>
