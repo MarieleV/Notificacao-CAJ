@@ -295,6 +295,7 @@ Só tipos que regem o fluxo da Ouvidoria:
 - **Dias úteis:** `isNonBusinessDay`, `addBusinessDays` e `businessDaysBetween` descartam sábados, domingos e as datas de um `Set` com feriados e emendas, de 30/08/2025 a 31/12/2027. Fora desse período só se descontam fins de semana. **A lista precisa ser atualizada todo ano**, incluindo as datas do ano seguinte em `FERIADOS_E_FDS`.
 - **Faixa da lista de feriados:** `FERIADOS_INICIO` e `FERIADOS_FIM` são calculados a partir da própria lista. `foraDaFaixaDeFeriados(...datas)` indica se alguma data sai da faixa, e `avisoForaDaFaixaDeFeriados` dá o texto do aviso. Os avisos aparecem:
   - na **Calculadora de dias úteis** (Retorno de Defesa e Ouvidoria), quando a data inicial ou a final saem da faixa;
+  - nas **Análises Pendentes**, quando há análise com prazo em dias úteis aberta fora da faixa;
   - numa faixa amarela no topo de todas as telas (`avisoFimDaListaDeFeriados`, no `Layout`), a partir de 120 dias antes do fim da lista e depois que ela acaba, porque os prazos de 60 dias úteis contam a partir de hoje.
 - “Hoje” vem do relógio do computador do usuário.
 - **Conversão:** `parseFullDate` (`DD/MM/AAAA`, validando o calendário), `formatFullDate`, `labelFullDate`, `parseMonthYear` (`MM/AAAA`), `formatMonthYear` e `labelMonth`.
@@ -444,7 +445,7 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 ### 10.4. `useControleAnalises`
 
 - Recebe três planilhas: **OP00002** (obrigatória, as análises), **989 Cliente** (situação do serviço para o cliente) e **989 CAJ** (situação e códigos de encerramento da OS na CAJ). As colunas são localizadas por vários nomes possíveis.
-- `processarDados` descarta serviços de códigos que a tela não acompanha e calcula, para cada análise, dias corridos desde a abertura, atraso, situação (No Prazo, Vencida ou Data inválida) e se está **padronizada** (regras na seção 12.4).
+- `processarDados` descarta serviços de códigos que a tela não acompanha e calcula, para cada análise, os dias desde a abertura (úteis ou corridos, conforme o código), atraso, situação (No Prazo, Vencida ou Data inválida) e se está **padronizada** (regras na seção 12.4).
 - Filtra por busca global, códigos (separados por vírgula), funcionário, situação, status do cliente e situação da OS (múltipla escolha), e ordena por qualquer coluna (`requestSort`).
 - As regras de filtro e ordenação ficam em `utils/controleAnalises.ts` (seção 7.5).
 - Grava resultados, filtros e ordenação no `localStorage` quando algum deles muda. A lista filtrada não é gravada, porque pode ser recalculada.
@@ -549,7 +550,16 @@ Acima dos blocos numerados fica o **Filtro de Matrícula** (seção 10.6), para 
 
 **Códigos acompanhados:** 426, 427, 1010, 3769, 20000, 20001, 20002 e 20003. Análises de outros códigos são ignoradas.
 
-**Cálculo do atraso (desde dezembro/2026).** O prazo é de **15 dias corridos** a partir da data de abertura, para todos os códigos. A coluna **Corridos** mostra os dias corridos entre a abertura e hoje, contando sábados, domingos e feriados; o dia da abertura é o dia 0. Passando de 15, cada dia a mais é um dia de **Atraso** e a situação é *Vencida*; caso contrário, *No Prazo*. Exemplo: aberta em 01/12, o prazo vai até 16/12, e em 17/12 o atraso é +1 dia. Até então, o prazo era em dias úteis e variava por código (426: 90; 427: 15; os demais: 1), com um dia a mais no atraso.
+**Cálculo do atraso (desde dezembro/2026).** O prazo depende do código (`PRAZOS_SERVICO`, em `utils/controleAnalises.ts`):
+
+| Código | Prazo | Contagem | Atraso |
+| --- | --- | --- | --- |
+| 426 | 90 | dias úteis | (decorridos − prazo) + 1 |
+| 427 | 15 | dias úteis | (decorridos − prazo) + 1 |
+| 1010 e 3769 | 1 | dias úteis | (decorridos − prazo) + 1 |
+| 20000, 20001, 20002 e 20003 | 15 | dias corridos | decorridos − prazo |
+
+A coluna **Decorridos** mostra os dias entre a abertura e hoje, com a unidade (“úteis” ou “corridos”); o dia da abertura é o dia 0. Passando do prazo, a situação é *Vencida*; caso contrário, *No Prazo*. O “+1” nos dias úteis é regra de negócio confirmada pela CAJ: com prazo de 15 dias úteis e 16 decorridos, o atraso é 2. Nos dias corridos não há “+1”: aberta em 01/12, o prazo vai até 16/12, e em 17/12 o atraso é 1 dia. Até dezembro/2026, os códigos 20000 a 20003 tinham prazo de 1 dia útil; de 14 a 16/12/2026, os 15 dias corridos foram aplicados por engano a todos os códigos. Os prazos dos resultados salvos no navegador são recalculados sempre que a tela, ou a importação de casos em outra tela, lê esses resultados.
 
 **Data de abertura ilegível.** Se a data de abertura não puder ser lida no formato DD/MM/AAAA (vazia, número de série do Excel, formato americano etc.), o prazo não é calculado: a situação é *Data inválida*, os dias transcorridos aparecem como “—” e um aviso acima dos indicadores mostra quantas análises estão nessa condição. Elas têm filtro próprio na coluna Situação, ficam entre as vencidas e as no prazo na ordem inicial e vão para o fim ao ordenar pela data.
 
@@ -619,7 +629,7 @@ Se houve defesa prévia (exceto em LA padronizada, LA cadastral e prorrogação,
 
 ## 14. Prazos e regras de negócio
 
-Todos os prazos são em **dias úteis** (sem sábados, domingos, feriados e emendas cadastrados em `dates.ts`), exceto o das Análises Pendentes, em dias corridos.
+Todos os prazos são em **dias úteis** (sem sábados, domingos, feriados e emendas cadastrados em `dates.ts`), exceto o dos códigos 20000 a 20003 nas Análises Pendentes, em dias corridos.
 
 | Prazo | Valor | Onde aparece |
 | --- | --- | --- |
@@ -629,7 +639,7 @@ Todos os prazos são em **dias úteis** (sem sábados, domingos, feriados e emen
 | Revisão da fatura pela IN 83/2025 | 30 dias úteis a partir da emissão da fatura | Aviso de prazo e texto de indeferimento da Ouvidoria |
 | Prorrogação da padronização | 60 dias úteis a partir de hoje | Pareceres de deferimento parcial e prorrogação (`get60BusinessDaysFromToday`) |
 | Vencimento da nova fatura | 20 dias úteis após a decisão | Guia Sansys |
-| Análises (Controle) | 15 dias **corridos** a partir da abertura (seção 12.4) | Análises Pendentes |
+| Análises (Controle) | Conforme o código: 426, 90; 427, 15; 1010 e 3769, 1 dia útil; 20000 a 20003, 15 dias **corridos** (seção 12.4) | Análises Pendentes |
 
 Observações:
 
@@ -751,7 +761,7 @@ Nenhum item aberto.
 | PA-02 | A calculadora legada do back-end, que nenhuma tela usava, foi removida: a rota `POST /api/calcular_multa`, o `calculatorController`, o `calculatorService`, o `formatters.js` (usado só por ela) e o `tarifas.ts` do front-end. A Tabela de Multas continua calculando tudo no navegador (seção 12.3) |
 | PA-03 | A opção **Violação de Corte** foi retirada de “Não é recurso”, que não tinha template e gerava só o marcador `[COLE AQUI A VERSÃO PARA VIOLAÇÃO DE CORTE QUANDO NÃO FOR RECURSO]`. Uma sessão antiga com essa combinação volta para leitura. Se a CAJ criar o texto para esse caso, basta devolver a opção e incluir o template |
 | PA-04 | Textos dos templates da Ouvidoria corrigidos: “bem civil da” → “bem como da”, “proferida Pelo Prestador” → “proferida pelo Prestador” e “regularly” → “regularmente” |
-| PA-05 | Datas de abertura ilegíveis não viram mais 0 dia útil “No Prazo”: a análise fica como **Data inválida**, sem cálculo de prazo, com aviso na tela, filtro próprio e ordenação no fim da lista (seção 12.4). O “+1” no atraso foi confirmado pela CAJ como regra de negócio. Em dezembro/2026, a regra passou a 15 dias corridos, sem o “+1” (seção 12.4) |
+| PA-05 | Datas de abertura ilegíveis não viram mais 0 dia útil “No Prazo”: a análise fica como **Data inválida**, sem cálculo de prazo, com aviso na tela, filtro próprio e ordenação no fim da lista (seção 12.4). O “+1” no atraso foi confirmado pela CAJ como regra de negócio. Em dezembro/2026, os códigos 20000 a 20003 passaram a 15 dias corridos, sem o “+1”; os demais continuam em dias úteis (seção 12.4) |
 | PA-06 | A faixa da lista de feriados (`FERIADOS_INICIO` a `FERIADOS_FIM`) é calculada da própria lista, e o sistema avisa quando um cálculo sai dela: na Calculadora de dias úteis e numa faixa no topo das telas a partir de 120 dias antes do fim da lista (seção 7.1). Continua sendo preciso **atualizar a lista todo ano**; a de 2028 deve entrar até o fim de 2027 |
 | PA-07 | Regra única para o vermelho: `[EDIÇÃO PECULIAR]` e `<adicionar fato novo ao processo>` saem em vermelho no Word, no PDF (antes só o segundo) e na pré-visualização da Ouvidoria (antes só o primeiro), pela lista `RED_MARKERS` |
 | PA-08 | A regra de negrito de linha inteira (`isFullBoldLine`, no `documentService`) reconhece qualquer item numerado com dois dígitos (`\d{2}\.`), numerais romanos de `I` a `XXXIX` (antes só de `I` a `V`) com travessão e, com hífen comum, só títulos em maiúsculas (`VI - CONCLUSÃO`), para não pôr em negrito os incisos citados da resolução (`V - Derivação do ramal...`) |
