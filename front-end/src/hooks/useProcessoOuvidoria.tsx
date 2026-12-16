@@ -9,7 +9,9 @@ import { exportarParecerPDF, exportarParecerWord } from "../services/api";
 
 // Marcadores de revisão que saem em vermelho. É a mesma lista usada no Word e no PDF
 // (RED_MARKERS em backend-caj/src/services/documentService.js); mantenha as duas iguais (PA-07).
-const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>"];
+const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>",
+  "[CONFIRMAR SE O PEDIDO ESTÁ NO PRAZO]",
+  "[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]"];
 const isRedMarker = (part: string) => RED_MARKERS.includes(part);
 
 export function useProcessoOuvidoria() {
@@ -17,6 +19,10 @@ export function useProcessoOuvidoria() {
   const [copied, setCopied] = useState(false);
   const [step, setStep] = useState<"idle" | "generated">("idle");
   const [generatedText, setGeneratedText] = useState("");
+  // Minuta como saiu na emissão: serve para avisar que os dados mudaram e para nomear o arquivo (PA-37).
+  const [emitido, setEmitido] = useState<{ texto: string; tipoCaso: TipoCasoType; identificacao: string } | null>(null);
+  // Muda a cada "Limpar tela" e recria o guia Sansys, para descartar os textos editados nele (PA-36).
+  const [versaoLimpeza, setVersaoLimpeza] = useState(0);
   const [reviewMode, setReviewMode] = useState<"preview" | "edit">("preview");
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const [funcSearchOpen, setFuncSearchOpen] = useState(false);
@@ -127,6 +133,11 @@ export function useProcessoOuvidoria() {
   const isProrrogacao = tipoCaso === "prorrogacao";
 
   const isSimples = isPadronizada || isCadastral || isProrrogacao;
+
+  // Resultado do parecer para o guia Sansys. Nos casos sem botões de decisão, `decisao` fica "deferir",
+  // mas o parecer de hidrômetro, by-pass e clandestina mantém a multa (PA-32) e o de prorrogação só dá prazo (PA-33).
+  const mantemPenalidade = isHd || isBypass || isClandestina;
+  const resultado: DecisaoType | "prorrogacao" = mantemPenalidade ? "indeferir" : isProrrogacao ? "prorrogacao" : decisao;
   
   const isRecursoLSTC = isRecurso && (isLeitura || isServico || isCorte);
   const isFatoNovo = isRecursoLSTC && decisao === "deferir" && deferirMotivo === "fato_novo";
@@ -159,7 +170,7 @@ export function useProcessoOuvidoria() {
   
   // Apenas notificado (corte ou fato novo): ainda não há multa em fatura, então NÃO mostra Fatura (Competência)
   const isApenasNotificado = (isCorte && foiMultado === "nao") || (isFatoNovo && fatoNovoStatus === "notificado");
-  const showFaturaReferencia = !isProrrogacao && !isBypass && !isClandestina && !isApenasNotificado;
+  const showFaturaReferencia = !isProrrogacao && !isApenasNotificado;
   
   const showDefesaCampos = hasDefesaToggle && historicoDefesa === "com_defesa";
   
@@ -216,14 +227,15 @@ export function useProcessoOuvidoria() {
     const prazoStr = get60BusinessDaysFromToday();
     const fat = faturaReferencia || "[FATURA]";
     
-    if (decisao === "deferir") {
+    if (resultado === "prorrogacao") return `Prorrogado prazo da padronização até ${prazoStr}.`;
+    if (resultado === "deferir") {
       let t = "Processo Deferido";
       if (aplicaIN83) t += ", em atendimento a IN 83/2025";
       if (withRestituicao && temRestituicao) t += ". Solicitar restituição das multas pagas pelo e-mail **atendimento@aguasdejoinville.com.br**";
       else t += isApenasNotificado ? "." : `. FAT ${fat} corrigida.`;
       return t;
     }
-    if (decisao === "parcial") {
+    if (resultado === "parcial") {
       let t = "Processo Deferido parcialmente";
       if (aplicaIN83) t += " em atendimento a IN 83/2025,";
       else t += ",";
@@ -232,7 +244,8 @@ export function useProcessoOuvidoria() {
       else if (!isApenasNotificado) t += ` FAT ${fat} corrigida.`;
       return t;
     }
-    if (decisao === "indeferir") {
+    if (resultado === "indeferir") {
+      if (mantemPenalidade) return `Processo Indeferido. FAT ${fat} inalterada.`;
       if (tipoIndeferido === "in83_aceite") return `Processo Indeferido. Caso cliente aceite padronizar a ligação de água, pode solicitar prazo para a execução e revisão da fatura em atendimento a IN 83/2025. Nova solicitação expira em ${prazoStr}. FAT ${fat} inalterada.`;
       if (tipoIndeferido === "in83_expirado") return `Processo Indeferido. Prazo para padronização conforme IN 83/2025 expirado. FAT ${fat} inalterada.`;
       return `Processo Indeferido. FAT ${fat} inalterada.`;
@@ -247,9 +260,7 @@ export function useProcessoOuvidoria() {
     return `Cliente informado pelo e-mail ${clienteEmail || "[E-MAIL]"} em ${hoje} e Telefone: ${clienteTelefone || "[TELEFONE]"} sobre teor do docto anexado neste protocolo.`;
   };
 
-  const handleGenerateParecer = () => {
-    if (pendenciasParecer.length > 0) return;
-
+  const montarParecer = () => {
     const tplMorador = morador || "[NOME DO MORADOR]";
     const tplMatricula = matricula || "[MATRÍCULA]";
     const tplProc = numProcesso || "[Nº DO PROCESSO]";
@@ -278,6 +289,12 @@ export function useProcessoOuvidoria() {
     const paragrafoDefesaPrevia = `Foi apresentada Defesa em ${tplDataDefesa} (Prot. ${tplProtDefesa}). A mesma foi indeferida em ${tplDataIndeferimento} (Prot. ${tplProtIndeferimento}), pois, segundo a Resolução 19/2019 ARIS, no Art. 144: Constitui infração a prática decorrente da ação ou omissão do usuário, relativa ao seguinte fato:\n${incisoDefesaPrevia}`;
     
     const txtDefesaItem01 = historicoDefesa === "com_defesa" ? `\n\n${paragrafoDefesaPrevia}` : "";
+    // Só afirma o prazo quando as datas confirmam; o texto do pedido dentro do prazo depende da CAJ (PA-34).
+    const txtPrazoRevisao = isForaDoPrazo
+      ? "fora do prazo."
+      : isDentroDoPrazo
+        ? "dentro do prazo. **[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]**"
+        : "**[CONFIRMAR SE O PEDIDO ESTÁ NO PRAZO]**.";
     const txtImpLow = tipoServico === "voluntario" ? "impedimento voluntário" : "impedimento involuntário";
 
     const buildVantagensText = () => `Citamos algumas das vantagens em instalar a caixa padrão:\n· Facilidade de leitura, sem a necessidade de adentrar o imóvel.\n· Segurança, com proteção contra vandalismo.\n· Prevenção de desgaste precoce dos materiais do cavalete e proteção do medidor de água.\n· Redução dos riscos de vazamento.\n· Facilidade na realização de manutenções.\n· Preservação da qualidade da água tratada.\n· Melhoria na estética do imóvel.\n· Conformidade com as normas regulamentares, prevenindo eventuais penalidades.`;
@@ -459,9 +476,9 @@ export function useProcessoOuvidoria() {
             const textoEntregaAI = `O Auto de Infração foi entregue, pelos ${tipoRecebimentoAI}, no endereço do imóvel, e recebido por ${tplRecebedor}${dataRecebimentoAR ? ` em ${dataRecebimentoAR}` : ""}.`;
 
             if (tipoCaso === "leitura") {
-              tpl = `**Recurso protocolo ${tplProc}**\n**Morador:** ${tplMorador}\n**Matrícula:** ${tplMatricula}\n\n**01. OBJETO:** Aplicação de multas referentes ao impedimento involuntário de acesso à ligação de água para execução de leituras e à não padronização obrigatória da ligação de água.\nA presente demanda decorre de manifestação apresentada pelo(a) usuário(a) em razão da aplicação de penalidades administrativas relativas ao Auto de Infração nº ${tplAI} gerado em ${tplGeracao}.\nDispositivo legal infringido: Artigo 144, inciso XII da Resolução 19/2019 - ARIS.\nFato Gerador: Impedimento involuntário para execução de leituras.\nMeses sem acesso: ${tplMeses}\n${textoEntregaAI}\n\n${historicoDefesa === "com_defesa" ? `${paragrafoDefesaPrevia}` : ""}\nRevisando os fatos, [MANTEMOS A APLICAÇÃO POIS NÃO HÁ COMPROVAÇÃO DE IMPOSSIBILIDADE TÉCNICA].\n\n**02. DECISÃO:** As sanções impostas encontram-se estritamente amparadas na legislação vigente, em especial na Resolução Normativa ARIS nº 019/2019, que atribui ao usuário a responsabilidade por garantir o livre acesso à ligação para fins de leitura e pela adequação da ligação de água aos padrões técnicos exigidos.\nA previsão legal ou normativa que autoriza o cancelamento das multas regularmente aplicadas por não padronização da ligação de água é regida pela Instrução Normativa CAJ nº 83/2025.\n\nNesta, consta o prazo de 30 dias úteis, contados da data de emissão da fatura, para solicitar revisão.\nNeste caso, a fatura ${tplFatura} foi emitida em ${dataEmissaoFatura || "[DATA DA EMISSÃO]"} e teria o prazo até dia ${tplDataLimite}. O recurso para revisão da fatura foi solicitado em ${dataManifestacao || "[DATA DA MANIFESTAÇÃO]"}; portanto, fora do prazo.\n\nDiante do exposto, ratifica-se integralmente a decisão proferida pelo Prestador de Serviços, mantendo-se as penalidades aplicadas, por estarem em conformidade com a legislação vigente e devidamente fundamentadas.\nA fatura nº ${tplFatura} permanece inalterada. Eventual solicitação de parcelamento do débito poderá ser realizada por meio do endereço eletrônico: **atendimento@aguasdejoinville.com.br**.\n\n${buildVantagensText()}`;
+              tpl = `**Recurso protocolo ${tplProc}**\n**Morador:** ${tplMorador}\n**Matrícula:** ${tplMatricula}\n\n**01. OBJETO:** Aplicação de multas referentes ao impedimento involuntário de acesso à ligação de água para execução de leituras e à não padronização obrigatória da ligação de água.\nA presente demanda decorre de manifestação apresentada pelo(a) usuário(a) em razão da aplicação de penalidades administrativas relativas ao Auto de Infração nº ${tplAI} gerado em ${tplGeracao}.\nDispositivo legal infringido: Artigo 144, inciso XII da Resolução 19/2019 - ARIS.\nFato Gerador: Impedimento involuntário para execução de leituras.\nMeses sem acesso: ${tplMeses}\n${textoEntregaAI}\n\n${historicoDefesa === "com_defesa" ? `${paragrafoDefesaPrevia}` : ""}\nRevisando os fatos, [MANTEMOS A APLICAÇÃO POIS NÃO HÁ COMPROVAÇÃO DE IMPOSSIBILIDADE TÉCNICA].\n\n**02. DECISÃO:** As sanções impostas encontram-se estritamente amparadas na legislação vigente, em especial na Resolução Normativa ARIS nº 019/2019, que atribui ao usuário a responsabilidade por garantir o livre acesso à ligação para fins de leitura e pela adequação da ligação de água aos padrões técnicos exigidos.\nA previsão legal ou normativa que autoriza o cancelamento das multas regularmente aplicadas por não padronização da ligação de água é regida pela Instrução Normativa CAJ nº 83/2025.\n\nNesta, consta o prazo de 30 dias úteis, contados da data de emissão da fatura, para solicitar revisão.\nNeste caso, a fatura ${tplFatura} foi emitida em ${dataEmissaoFatura || "[DATA DA EMISSÃO]"} e teria o prazo até dia ${tplDataLimite}. O recurso para revisão da fatura foi solicitado em ${dataManifestacao || "[DATA DA MANIFESTAÇÃO]"}; portanto, ${txtPrazoRevisao}\n\nDiante do exposto, ratifica-se integralmente a decisão proferida pelo Prestador de Serviços, mantendo-se as penalidades aplicadas, por estarem em conformidade com a legislação vigente e devidamente fundamentadas.\nA fatura nº ${tplFatura} permanece inalterada. Eventual solicitação de parcelamento do débito poderá ser realizada por meio do endereço eletrônico: **atendimento@aguasdejoinville.com.br**.\n\n${buildVantagensText()}`;
             } else { 
-              tpl = `**Recurso protocolo ${tplProc}**\n**Morador cadastrado:** ${tplMorador}\n**Matrícula:** ${tplMatricula}\n\n**01. OBJETO:** Aplicação de multas referentes ao impedimento de acesso à ligação de água para realização de serviços e à não padronização obrigatória da ligação de água.\nA presente demanda decorre de manifestação apresentada pelo(a) usuário(a) em razão da aplicação de penalidades administrativas relativas ao Auto de Infração nº ${tplAI} gerado em ${tplGeracao}.\nDispositivo legal infringido: Artigo 144, inciso XII da Resolução 019/2019 - ARIS.\nFato gerador: Impedimento para execução do serviço.\nData da constatação: ${tplConstatacao}\nProtocolo de serviço: ${tplProtServico}\n${textoEntregaAI}\n\n${historicoDefesa === "com_defesa" ? `${paragrafoDefesaPrevia}` : ""}\nRevisando os fatos, [NÃO IDENTIFICAMOS EXCLUDENTE DE RESPONSABILIDADE QUE JUSTIFIQUE A RETIRADA].\n\n**02. DECISÃO:** As sanções impostas encontram-se estritamente amparadas na legislação vigente, em especial na Resolução Normativa ARIS nº 019/2019, que atribui ao usuário a responsabilidade por garantir o livre acesso à ligação para fins de execução de serviços e pela adequação da ligação de água aos padrões técnicos exigidos.\nA previsão legal ou normativa que autoriza o cancelamento das multas regularmente aplicadas por não padronização da ligação de água é regida pela Instrução Normativa CAJ nº 83/2025.\n\nNesta, consta o prazo de 30 dias úteis, contados da data de emissão da fatura, para solicitar revisão.\nNeste caso, a fatura ${tplFatura} foi emitida em ${dataEmissaoFatura || "[DATA DA EMISSÃO]"} e teria o prazo até dia ${tplDataLimite}. O recurso para revisão da fatura foi solicitado em ${dataManifestacao || "[DATA DA MANIFESTAÇÃO]"}; portanto, fora do prazo.\n\nDiante do exposto, ratifica-se integralmente a decisão proferida pelo Prestador de Serviços, mantendo-se as penalidades aplicadas, por estarem em conformidade com a legislação vigente e devidamente fundamentadas.\nA fatura nº ${tplFatura} permanece inalterada. Eventual solicitação de parcelamento do débito poderá ser realizada por meio do endereço eletrônico: **atendimento@aguasdejoinville.com.br**.\n\n${buildVantagensText()}`;
+              tpl = `**Recurso protocolo ${tplProc}**\n**Morador cadastrado:** ${tplMorador}\n**Matrícula:** ${tplMatricula}\n\n**01. OBJETO:** Aplicação de multas referentes ao impedimento de acesso à ligação de água para realização de serviços e à não padronização obrigatória da ligação de água.\nA presente demanda decorre de manifestação apresentada pelo(a) usuário(a) em razão da aplicação de penalidades administrativas relativas ao Auto de Infração nº ${tplAI} gerado em ${tplGeracao}.\nDispositivo legal infringido: Artigo 144, inciso XII da Resolução 019/2019 - ARIS.\nFato gerador: Impedimento para execução do serviço.\nData da constatação: ${tplConstatacao}\nProtocolo de serviço: ${tplProtServico}\n${textoEntregaAI}\n\n${historicoDefesa === "com_defesa" ? `${paragrafoDefesaPrevia}` : ""}\nRevisando os fatos, [NÃO IDENTIFICAMOS EXCLUDENTE DE RESPONSABILIDADE QUE JUSTIFIQUE A RETIRADA].\n\n**02. DECISÃO:** As sanções impostas encontram-se estritamente amparadas na legislação vigente, em especial na Resolução Normativa ARIS nº 019/2019, que atribui ao usuário a responsabilidade por garantir o livre acesso à ligação para fins de execução de serviços e pela adequação da ligação de água aos padrões técnicos exigidos.\nA previsão legal ou normativa que autoriza o cancelamento das multas regularmente aplicadas por não padronização da ligação de água é regida pela Instrução Normativa CAJ nº 83/2025.\n\nNesta, consta o prazo de 30 dias úteis, contados da data de emissão da fatura, para solicitar revisão.\nNeste caso, a fatura ${tplFatura} foi emitida em ${dataEmissaoFatura || "[DATA DA EMISSÃO]"} e teria o prazo até dia ${tplDataLimite}. O recurso para revisão da fatura foi solicitado em ${dataManifestacao || "[DATA DA MANIFESTAÇÃO]"}; portanto, ${txtPrazoRevisao}\n\nDiante do exposto, ratifica-se integralmente a decisão proferida pelo Prestador de Serviços, mantendo-se as penalidades aplicadas, por estarem em conformidade com a legislação vigente e devidamente fundamentadas.\nA fatura nº ${tplFatura} permanece inalterada. Eventual solicitação de parcelamento do débito poderá ser realizada por meio do endereço eletrônico: **atendimento@aguasdejoinville.com.br**.\n\n${buildVantagensText()}`;
             }
           }
         }
@@ -526,9 +543,19 @@ export function useProcessoOuvidoria() {
       tpl += `\n\n**<adicionar fato novo ao processo>**`;
     }
 
-    setGeneratedText(tpl);
+    return tpl;
+  };
+
+  const handleGenerateParecer = () => {
+    if (pendenciasParecer.length > 0) return;
+    const texto = montarParecer();
+    setGeneratedText(texto);
+    setEmitido({ texto, tipoCaso, identificacao: numProcesso || matricula });
     setStep("generated");
   };
+
+  // Compara com o texto emitido, e não com o editado: só avisa se os dados da tela gerariam outra minuta (PA-37).
+  const isMinutaDesatualizada = step === "generated" && !!emitido && (pendenciasParecer.length > 0 || montarParecer() !== emitido.texto);
 
   const stripBoldMarkers = (text: string) => text.replace(/\*\*/g, "");
 
@@ -572,7 +599,7 @@ export function useProcessoOuvidoria() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Parecer_${tipoCaso}_${numProcesso || matricula}.pdf`;
+      a.download = `Parecer_${emitido?.tipoCaso ?? tipoCaso}_${emitido?.identificacao ?? (numProcesso || matricula)}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -594,7 +621,7 @@ export function useProcessoOuvidoria() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Parecer_${tipoCaso}_${numProcesso || matricula}.docx`;
+      a.download = `Parecer_${emitido?.tipoCaso ?? tipoCaso}_${emitido?.identificacao ?? (numProcesso || matricula)}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -610,6 +637,9 @@ export function useProcessoOuvidoria() {
     
     setStep("idle");
     setGeneratedText("");
+    setEmitido(null);
+    setReviewMode("preview");
+    setVersaoLimpeza((v) => v + 1);
     setIsRecurso(true);
     setHistoricoDefesa("sem_defesa");
     setMatricula("");
@@ -685,7 +715,7 @@ export function useProcessoOuvidoria() {
     showDataGeracaoAI, showMesesSemAcesso, showDataConstatacao, showProtServico, showRecebedorAR,
     showDataRecebimentoAR, showDataAplicacaoSancao, showDataDecisaoAnterior, showFaturaReferencia,
     showDefesaCampos, showTipoRecebimentoAI,
-    pendenciasParecer,
+    pendenciasParecer, resultado, mantemPenalidade, isMinutaDesatualizada, versaoLimpeza,
     handleTipoCasoChange, handleDecisaoChange, getParte1Text, getParte2Text,
     handleGenerateParecer, handleDownloadPDF, handleDownloadWord, handleCopy, renderFormattedPreview, stripBoldMarkers, limparTela
   };

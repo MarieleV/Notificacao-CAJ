@@ -35,7 +35,7 @@ export function ProcessoOuvidoria() {
           <Sessao3Veredicto state={state} />
           <Sessao4Variaveis state={state} />
           <SessaoExportacao state={state} />
-          <GuiaSansys state={state} />
+          <GuiaSansys key={state.versaoLimpeza} state={state} />
         </div>
       </div>
     </div>
@@ -532,7 +532,7 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
 
 function SessaoExportacao({ state }: { state: ProcessoState }) {
   const {
-    handleGenerateParecer, decisao, pendenciasParecer, step, reviewMode, setReviewMode, generatedText, setGeneratedText, textAreaRef,
+    handleGenerateParecer, resultado, pendenciasParecer, isMinutaDesatualizada, step, reviewMode, setReviewMode, generatedText, setGeneratedText, textAreaRef,
     renderFormattedPreview, handleCopy, copied, handleDownloadPDF, handleDownloadWord, numSessao5
   } = state;
 
@@ -557,7 +557,7 @@ function SessaoExportacao({ state }: { state: ProcessoState }) {
             icon={CheckCircle2}
             title="Revisão e Edição do Parecer"
             description={reviewMode === "preview" ? "Assim ficará o texto final. Clique em \"Editar\" para ajustar algum detalhe." : "Modo de edição: use **palavra** para marcar negrito."}
-            className={`animate-slideUp ${decisao === "deferir" ? "!border-success-line" : decisao === "parcial" ? "!border-warning-line" : decisao === "indeferir" ? "!border-danger-line" : "!border-gray-200"}`}
+            className={`animate-slideUp ${resultado === "deferir" ? "!border-success-line" : resultado === "parcial" || resultado === "prorrogacao" ? "!border-warning-line" : resultado === "indeferir" ? "!border-danger-line" : "!border-gray-200"}`}
             headerAction={
               <div className="flex items-center gap-2 mt-3 md:mt-0 w-full justify-between md:justify-end">
                 {/* Sem o preventDefault, o clique tira o foco do texto, o onBlur já muda para a visualização e o clique volta para a edição (PA-42). */}
@@ -570,6 +570,15 @@ function SessaoExportacao({ state }: { state: ProcessoState }) {
               </div>
             }
           >
+            {isMinutaDesatualizada && (
+              <div role="alert" className="mb-4 flex items-center gap-3 border border-warning-line bg-warning-soft rounded-md px-4 py-2.5 animate-fadeIn">
+                <AlertTriangle size={16} className="text-warning flex-shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-warning">Minuta desatualizada</p>
+                  <p className="text-xs text-ink-body">Os dados da tela mudaram depois da emissão. Emita de novo para atualizar; o que você editou no texto será substituído.</p>
+                </div>
+              </div>
+            )}
             {reviewMode === "preview" ? (
               <div onClick={() => setReviewMode("edit")} title="Clique para editar" className="w-full min-h-96 p-5 bg-gray-50 border border-gray-200 rounded-md text-[13px] text-ink leading-relaxed whitespace-pre-wrap cursor-text transition-colors hover:border-brand/40 hover:bg-white">
                 {renderFormattedPreview(generatedText)}
@@ -603,7 +612,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
     guiaSansysOpen, setGuiaSansysOpen, canalResposta, setCanalResposta, clienteEmail, setClienteEmail,
     clienteTelefone, setClienteTelefone, aplicaIN83, setAplicaIN83, faturaAlterada, setFaturaAlterada,
     temRestituicao, setRestituicaoGuia, perguntaFaturaQuitada, tipoIndeferido, setTipoIndeferido, statusMulta426, setStatusMulta426,
-    numProcesso, decisao, numAutoInfracao, protContatoAtivo, setProtContatoAtivo, morador, generatedText,
+    numProcesso, resultado, mantemPenalidade, isProrrogacao, numAutoInfracao, protContatoAtivo, setProtContatoAtivo, morador, generatedText,
     tipoCaso, stripBoldMarkers, getParte2Text, getParte1Text
   } = state;
 
@@ -673,7 +682,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                 </div>
               </div>
             </div>
-            {(decisao === "deferir" || decisao === "parcial") && (
+            {(resultado === "deferir" || resultado === "parcial") && (
               <div>
                 <label className={`${labelClass} !text-success`}>Restituição de Multa?</label>
                 <div className="relative w-full">
@@ -690,7 +699,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                 {perguntaFaturaQuitada && <p className={hintClass}>Conforme a resposta em “A fatura foi quitada?”, na seção 3.</p>}
               </div>
             )}
-            {decisao === "indeferir" && (
+            {resultado === "indeferir" && !mantemPenalidade && (
               <div>
                 <label className={`${labelClass} !text-danger`}>Motivo Indeferimento</label>
                 <select value={tipoIndeferido} onChange={(e) => setTipoIndeferido(e.target.value)} className={`${inputClass} cursor-pointer !bg-danger-soft !border-danger-line focus:!border-danger focus:!ring-danger/15`}>
@@ -703,7 +712,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
             <div>
               <label className={labelClass}>Status (Para Cód 426)</label>
               <div className="relative w-full">
-                <select value={statusMulta426} onChange={(e) => setStatusMulta426(e.target.value)} className={`${inputClass} pr-9 appearance-none cursor-pointer`}>
+                <select value={isProrrogacao ? "notificacao" : statusMulta426} disabled={isProrrogacao} onChange={(e) => setStatusMulta426(e.target.value)} className={`${inputClass} pr-9 appearance-none cursor-pointer`}>
                   <option value="aplicada">Multa Aplicada</option>
                   <option value="notificacao">Em processo de notificação</option>
                 </select>
@@ -723,7 +732,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                   <span className="text-sm font-semibold text-ink">Alteração de Fatura - Cód 10024 / 10082</span>
                 </div>
                 <div className="p-4 space-y-3">
-                  {(decisao === "deferir" || decisao === "parcial") && (
+                  {(resultado === "deferir" || resultado === "parcial") && (
                     <p className="text-xs text-warning leading-relaxed"><strong>Atenção:</strong> Somar 20 dias úteis para o vencimento da nova fatura após a data da decisão.</p>
                   )}
                   <div>
@@ -733,7 +742,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                   <div className="px-3 py-2 bg-brand-soft border border-brand-line rounded-md flex items-center gap-2">
                     <Info size={14} className="text-brand flex-shrink-0" />
                     <span className="text-xs font-medium text-brand">
-                      <strong>Motivo do Cancelamento:</strong> {decisao === "indeferir" ? "Reclamação Infundada/Improcedente" : "Alteração de código de serviço no Sansys"}
+                      <strong>Motivo do Cancelamento:</strong> {resultado === "indeferir" ? "Reclamação Infundada/Improcedente" : "Alteração de código de serviço no Sansys"}
                     </span>
                   </div>
                 </div>
@@ -773,14 +782,14 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
               </div>
             </div>
 
-            {tipoCaso !== "la_cadastral" && decisao !== "deferir" && (
+            {tipoCaso !== "la_cadastral" && resultado !== "deferir" && !mantemPenalidade && (
               <div className="bg-white border border-gray-200 rounded-md overflow-hidden">
                 <div className="bg-gray-50 px-4 h-10 border-b border-gray-200 flex items-center justify-between">
                   <span className="text-sm font-semibold text-ink">Geração cód. 426 – Prorrogação de prazo</span>
                 </div>
                 <div className="p-4 space-y-3">
                   <p className="text-xs text-warning leading-relaxed"><strong>Atenção:</strong> Para processos menores que 90 dias, atrasar a data e hora para ser próximo a data de reanálise do processo pelo fiscal interno.</p>
-                  <EditableCopyBlock defaultText={`Solicitante: Recurso Prot ${numProcesso || "[PROCESSO]"}\nDescrição:\nCliente notificado${statusMulta426 === "aplicada" ? " e multado" : ""}, apresentou recurso ref. A.I. ${numAutoInfracao || "[A.I.]"}.\nNovo prazo para padronização vence em: ${get60BusinessDaysFromToday()}.`} />
+                  <EditableCopyBlock defaultText={`Solicitante: Recurso Prot ${numProcesso || "[PROCESSO]"}\nDescrição:\nCliente notificado${statusMulta426 === "aplicada" && !isProrrogacao ? " e multado" : ""}, apresentou recurso ref. A.I. ${numAutoInfracao || "[A.I.]"}.\nNovo prazo para padronização vence em: ${get60BusinessDaysFromToday()}.`} />
                   <div className="px-3 py-2 bg-brand-soft border border-brand-line rounded-md flex items-center gap-2">
                     <Info size={14} className="text-brand flex-shrink-0" />
                     <span className="text-xs font-medium text-brand">Não esquecer de notificar o analista do auto de infração.</span>
