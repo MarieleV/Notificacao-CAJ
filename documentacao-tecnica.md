@@ -394,7 +394,7 @@ Hook genérico que se comporta como `useState`, mas lê o valor inicial do `sess
 | --- | --- | --- | --- |
 | Redator | `sessionStorage` (`redator_*`) | Etapa, texto gerado, códigos, variante marcada e variante usada na última geração, dados do formulário, lote de casos (`excelDataResp`) | Estados visuais (menus abertos, carregando) |
 | Redator | IndexedDB (`baseCliente`) | Base de dados de clientes carregada da planilha | – |
-| Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, texto gerado, parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, origem, responsável, matrícula e dados do cliente) | Modo preview/edição |
+| Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, texto gerado, dados usados na última geração (`defesa_emitido`), parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, caso aberto, origem, responsável, matrícula e dados do cliente) | Modo preview/edição; se o texto já foi baixado ou copiado |
 | Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência; filtro de matrícula (mesmos campos da Defesa) | Textos dos laudos |
 | Ouvidoria | `sessionStorage` (`ouv_*`, mais de 40 chaves) | Fluxo, campos do processo, variáveis dos templates, opções da guia Sansys, calculadora de prazos | Etapa e **texto gerado** |
 | Análises Pendentes | `localStorage` (`@ControleAnalises:state`) | Nomes dos arquivos, resultados processados, filtros e ordenação | Planilhas brutas (só em memória); lista filtrada (recalculada a partir dos resultados e dos filtros) |
@@ -429,9 +429,11 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 
 - Aceita **um único código** por vez (selecionar outro substitui o anterior; selecionar o mesmo desmarca).
 - Exige o nº da Defesa A.I. Ao gerar, substitui `{DEFESA_AI}` e, se informado, o marcador do fundamento do indeferimento. O texto continua com `R$ XXX,XX`, `XX/XX/XXXX` e a alternativa “indeferida/deferida parcialmente” para o operador resolver na revisão.
+- Se os dados da tela passam a dar um texto diferente do gerado (código, nº da defesa, motivo ou matrícula), mostra o aviso “Texto desatualizado” (`isTextoDesatualizado`). O texto não é apagado.
+- Ao trocar de caso no lote, apaga o nº da defesa, o motivo e o texto do caso anterior, e mantém o código escolhido. Pede confirmação quando há dados preenchidos, a não ser que o texto já tenha sido baixado ou copiado.
 - Contém a calculadora de dias úteis (prazo de 15 dias ou personalizado, a partir de uma data).
 - Usa o filtro de matrícula em lote (`useFiltroMatriculaLote("defesa")`, seção 10.6).
-- Exporta Word e PDF por `exportarParecerWord/PDF` (`services/api.ts`, as mesmas da Ouvidoria) com o nome `Resposta_Defesa_<matrícula>`, ou `Resposta_Defesa_<data>` quando não há matrícula informada.
+- Exporta Word e PDF por `exportarParecerWord/PDF` (`services/api.ts`, as mesmas da Ouvidoria) com o nome `Resposta_Defesa_<matrícula>`, ou `Resposta_Defesa_<data>` quando não há matrícula informada. A matrícula é a de quando o texto foi gerado, e não a que estiver na tela.
 
 ### 10.3. `useCalculadoraMulta`
 
@@ -466,7 +468,7 @@ O maior hook do sistema. Concentra:
 
 ### 10.6. `useFiltroMatriculaLote`
 
-Hook reutilizável que leva para Retorno de Defesa e Tabela de Multas o mesmo trabalho em lote do Redator. Recebe um prefixo (`defesa` ou `calc`), e cada tela guarda o próprio filtro no `sessionStorage`.
+Hook reutilizável que leva para Retorno de Defesa e Tabela de Multas o mesmo trabalho em lote do Redator. Recebe um prefixo (`defesa` ou `calc`), e cada tela guarda o próprio filtro no `sessionStorage`. A posição no lote vem do id do caso (`casoAtualId` e `posicaoNoLote`, em `utils/controleAnalises.ts`), porque a mesma matrícula pode aparecer mais de uma vez; o Redator usa a mesma função. A tela pode passar uma função chamada antes da troca, que limpa os próprios campos ou cancela a troca (usada pelo Retorno de Defesa).
 
 - **Importar do Controle de Análises:** usa `importarCasosDoControleAnalises` (seção 7.5), a mesma função do Redator, que já devolve os casos em Matrícula, Responsável, Código e Status. Avisa por modal se não houver dados ou se a tabela estiver vazia.
 - **Lote por responsável:** lista os responsáveis, seleciona o primeiro caso do escolhido e navega entre os casos dele (`navegarCaso`, anterior e próximo).
@@ -531,7 +533,7 @@ O cabeçalho tem o botão da **Calculadora de Dias Úteis**, uma janela flutuant
 
 1. **Seleção de Códigos de Infração:** escolhe-se uma infração (busca por código, título ou categoria).
 2. **Dados da Notificação:** filtro de matrícula em lote (seção 10.6), nº da Defesa A.I. (obrigatório) e fundamento do indeferimento (opcional).
-3. **Revisão e Edição do Texto:** o operador completa os campos `XXX` (valores, datas, prazos) e ajusta o texto.
+3. **Revisão e Edição do Texto:** o operador completa os campos `XXX` (valores, datas, prazos) e ajusta o texto. Se os dados da tela mudarem depois de gerar, aparece o aviso “Texto desatualizado”.
 4. **Exportação e Entrega:** botões PDF e Word.
 
 ### 12.3. Tabela de Multas (`CalculadoraMulta`)
@@ -732,7 +734,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 44 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46 e 47) e 5 abertos, todos à espera da CAJ. Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
+**Situação em dezembro/2026:** 47 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52 e 53) e 18 abertos: 9 a corrigir (PA-54 a PA-62) e 9 à espera da CAJ (PA-10, 34, 48, 49, 50, 63, 64, 65 e 66). Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -740,6 +742,8 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | --- | --- | --- | --- |
 | PA-10 | `notificacoes.ts`, `defesas.ts` | O código 20418 cita o inciso XIV do Art. 144 nas notificações e o inciso XV nas defesas | Conferir com a resolução vigente e corrigir a biblioteca errada |
 | PA-34 | `useProcessoOuvidoria` | Recurso de leitura ou serviço, indeferir: falta o texto para o pedido feito dentro do prazo de 30 dias úteis | CAJ definir o texto; até lá, sai um marcador (seção 17.5) |
+| PA-54 | `RespostaDefesa` | O texto pode ser copiado ou baixado com `R$ XXX,XX`, `XX/XX/XXXX`, `$$$$$$$$$$$` e “indeferida/deferida parcialmente” (em 23 dos 25 modelos), sem aviso e sem destaque na tela ou no arquivo | Destacar em vermelho e avisar antes de copiar ou baixar |
+| PA-55 | `defesas.ts` | Uma instrução interna sai no texto do cliente em 20 modelos: “Quando houver solicitação de instalação de caixa padrão, deve-se observar o prazo estabelecido e informar o fim do prazo.” | Retirar a frase e manter a que informa a data final |
 
 ### 17.2. Prioridade média
 
@@ -748,10 +752,22 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-48 | `useProcessoOuvidoria` | Dois textos a confirmar. Prorrogação: o texto conta os 60 dias úteis “do prazo de vencimento constante no Auto de Infração”, e a data é calculada a partir de hoje. Não é recurso, deferir por LA padronizada: o texto concede 60 dias para padronizar a quem já padronizou | CAJ informar o que vale em cada caso |
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
 | PA-50 | `useProcessoOuvidoria` | Nos demais pareceres que retiram multa (LA padronizada, violação de corte, atualização cadastral e “não é recurso”), o texto sempre diz que a fatura foi corrigida; se a fatura já foi paga, a restituição só pode ser informada no guia Sansys, e os dois ficam diferentes | CAJ informar se esses pareceres também devem ter a versão com restituição |
+| PA-56 | `RespostaDefesa` | O botão **Visualizar** não sai do modo de edição (mesma causa do PA-42) | Usar a mesma correção do PA-42 |
+| PA-57 | `defesas.ts`, `useRespostaDefesa` | Motivo terminado em ponto sai com ponto duplo, nos 25 modelos | Retirar o ponto final do motivo ao montar o texto |
+| PA-58 | `defesas.ts` | Nos códigos 20410, 20417, 20011 e 20012 sai “serão aplicadas as seguintes penalidades: Penalidades mantidas:” | Deixar uma só das frases, conforme a resposta do PA-64 |
+| PA-63 | `defesas.ts`, `notificacoes.ts` | Prazo para padronizar no 20402 e no 20402 HD: a defesa diz 90 dias; a notificação do 20402 diz 90 dias úteis; a do 20402 HD diz 90 dias na versão só multa e 90 dias úteis na versão com padronização | CAJ informar se são dias úteis ou corridos |
+| PA-64 | `defesas.ts` | Nos códigos 20402, 20402 HD, 20406, 20410, 20417, 20011 e 20012, a defesa ou a notificação diz que padronizar no prazo evita a multa, mas ela aparece em “Penalidades mantidas” | CAJ informar se a multa é mantida ou condicionada à padronização |
+| PA-65 | `defesas.ts` | O 20419 traz o valor fixo de R$ 480,80 | CAJ confirmar se o valor continua valendo |
+| PA-66 | `defesas.ts` | O modelo `Prazo` aparece na lista como “Impedimento para execução de serviços”, mas o texto trata de prorrogação de prazo | CAJ confirmar o nome do modelo |
 
 ### 17.3. Prioridade baixa (manutenção)
 
-Nenhum item aberto.
+| ID | Onde | Problema | Sugestão |
+| --- | --- | --- | --- |
+| PA-59 | `defesas.ts` | Português: “será aplicado multa”; “Recusa voluntaria”; falta “por” depois de “Multa” em 20408, 20409, 20413, 20416, 20418 e 20419; maiúscula no meio da frase em 20406 e `Prazo`; “de/em XX dias” no `Prazo` | Corrigir os textos |
+| PA-60 | `RespostaDefesa` | A tela fala em “códigos”, mas aceita um só; a lista de códigos e a calculadora não fecham ao clicar fora | Ajustar os textos e fechar ao clicar fora, como na Ouvidoria |
+| PA-61 | `useRespostaDefesa` | Sem matrícula, o nome do arquivo usa a data em UTC e, à noite, sai com o dia seguinte (visto no código, não testado) | Usar a data local |
+| PA-62 | `defesas.ts`, `RespostaDefesa` | O 20012 pede `[INFORMAR MESES SEM ACESSO]`, mas a tela não tem esse campo | Criar o campo, só para o 20012 |
 
 ### 17.4. Itens resolvidos
 
@@ -801,6 +817,9 @@ Nenhum item aberto.
 | PA-33 | Em Prorrogação, o guia Sansys diz “Prorrogado prazo da padronização até [data]”, sem citar a fatura, e mostra o bloco do cód. 426, sempre como apenas notificado |
 | PA-36 | **Limpar tela** recria o guia Sansys (`versaoLimpeza`) e descarta os textos editados nele |
 | PA-37 | Se os dados da tela passam a gerar uma minuta diferente da emitida, aparece o aviso “Minuta desatualizada” (`isMinutaDesatualizada`). O texto não é apagado, e o arquivo baixado leva o nome do caso em que a minuta foi emitida |
+| PA-51 | Retorno de Defesa: se o código, o nº da defesa, o motivo ou a matrícula mudam depois de gerar, aparece o aviso “Texto desatualizado”. O arquivo sai com a matrícula de quando o texto foi gerado (antes saía com o texto de um cliente e o nome de outro) |
+| PA-52 | O lote não trava mais quando a mesma matrícula aparece em mais de um caso: a posição vem do id do caso (`posicaoNoLote`). Vale para Retorno de Defesa, Tabela de Multas e Redigir Notificação |
+| PA-53 | Retorno de Defesa: ao trocar de caso no lote, o nº da defesa, o motivo e o texto do cliente anterior são apagados, com confirmação se o texto ainda não foi baixado nem copiado. O código escolhido continua marcado |
 
 ### 17.5. Itens resolvidos em parte
 
