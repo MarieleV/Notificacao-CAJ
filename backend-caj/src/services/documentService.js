@@ -28,7 +28,9 @@ const isFullBoldLine = (line) => {
 
 // Marcadores de revisão que saem em vermelho, com a mesma regra no Word e no PDF.
 // A pré-visualização da Ouvidoria (front-end) usa a mesma lista (PA-07).
-const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>"];
+const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>",
+  "[CONFIRMAR SE O PEDIDO ESTÁ NO PRAZO]",
+  "[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]"];
 const isRedMarker = (part) => RED_MARKERS.includes(part);
 
 // ==============================================================================
