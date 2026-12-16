@@ -74,8 +74,16 @@ Se a matrícula aparece em várias linhas válidas, a situação “encerrado - 
 
 #### Regras aplicadas depois de juntar as três
 
-- **Corridos:** dias corridos entre a data de abertura e hoje, contando sábados, domingos e feriados. O dia da abertura é o dia 0.
-- **Atraso:** o prazo é de **15 dias corridos** para todos os códigos. Passando disso, cada dia a mais é um dia de atraso e a situação é **Vencida**; senão, **No Prazo**. Exemplo: aberta em 01/12, o prazo vai até 16/12, e em 17/12 o atraso é +1 dia. A regra vale desde dezembro/2026; antes, o prazo era em dias úteis e variava por código.
+- **Decorridos:** dias entre a data de abertura e hoje. O dia da abertura é o dia 0. Para 426, 427, 1010 e 3769, só dias úteis; para 20000 a 20003, dias corridos, contando sábados, domingos e feriados.
+- **Atraso:** passando do prazo do código, a situação é **Vencida**; senão, **No Prazo**. O sistema calcula, não é preciso trazer do banco:
+
+  | Código | Prazo | Atraso |
+  | --- | --- | --- |
+  | 426 | 90 dias úteis | (decorridos − 90) + 1 |
+  | 427 | 15 dias úteis | (decorridos − 15) + 1 |
+  | 1010 e 3769 | 1 dia útil | (decorridos − 1) + 1 |
+  | 20000 a 20003 | 15 dias corridos | decorridos − 15 |
+
 - **Padronizada:** sim, se a matrícula tem uma situação válida na 989 **ou** está “encerrado - executado” com código aprovado na 344.
 
 ### 2.2. Base de Dados do Cliente (relatório 075)
