@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CODIGO_FALTA_DE_LEITURA, DEFESAS_TEMPLATES } from "../services/defesas";
 import { useSessionStorage } from "./useSessionStorage";
 import { useFiltroMatriculaLote } from "./useFiltroMatriculaLote";
 import { calculateEndDate } from "../utils/dates";
-import { DEFESAS_TEMPLATES } from "../services/defesas";
 import { listarPendencias } from "../utils/pendenciasDefesa";
 import { exportarParecerWord, exportarParecerPDF } from "../services/api";
 
@@ -13,6 +13,20 @@ export function useRespostaDefesa() {
   const [reviewMode, setReviewMode] = useState<"preview" | "edit">("preview");
   const [copied, setCopied] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const calculatorRef = useRef<HTMLDivElement>(null);
+
+  // Fecha a lista de códigos e a calculadora ao clicar fora (PA-60).
+  useEffect(() => {
+    if (!dropdownOpen && !showCalculator) return;
+    const fecharAoClicarFora = (event: MouseEvent) => {
+      const alvo = event.target as Node;
+      if (!dropdownRef.current?.contains(alvo)) setDropdownOpen(false);
+      if (!calculatorRef.current?.contains(alvo)) setShowCalculator(false);
+    };
+    document.addEventListener("mousedown", fecharAoClicarFora);
+    return () => document.removeEventListener("mousedown", fecharAoClicarFora);
+  }, [dropdownOpen, showCalculator]);
 
   // Filtro de Matrícula (lote por responsável — mesmo da tela Redigir Notificação)
   const filtroMatricula = useFiltroMatriculaLote("defesa", prepararTrocaDeCaso);
@@ -22,6 +36,7 @@ export function useRespostaDefesa() {
   const [selectedCodes, setSelectedCodes] = useSessionStorage<string[]>("defesa_selectedCodes", []);
   const [defesaAI, setDefesaAI] = useSessionStorage("defesa_defesaAI", "");
   const [motivoIndeferimento, setMotivoIndeferimento] = useSessionStorage("defesa_motivoIndeferimento", "");
+  const [mesesSemAcesso, setMesesSemAcesso] = useSessionStorage("defesa_mesesSemAcesso", "");
   const [generatedText, setGeneratedText] = useSessionStorage("defesa_generatedText", "");
   // Dados usados na última geração: o arquivo baixado sai com eles, e não com os que estão na tela (PA-51).
   const [emitido, setEmitido] = useSessionStorage<{ texto: string; defesaAI: string; matricula: string } | null>("defesa_emitido", null);
@@ -48,6 +63,9 @@ export function useRespostaDefesa() {
     );
   });
 
+  // Só o 20012 (falta de acesso para leitura) usa os meses sem acesso (PA-62).
+  const pedeMesesSemAcesso = selectedCodes.includes(CODIGO_FALTA_DE_LEITURA);
+
   const camposObrigatoriosVazios = !defesaAI.trim();
 
   // --- AÇÕES (Handlers) ---
@@ -56,12 +74,21 @@ export function useRespostaDefesa() {
   };
 
   const montarTexto = () => {
+    // O modelo já tem o ponto final depois do motivo e dos meses (PA-57).
+    const semPontoFinal = (valor: string) => valor.trim().replace(/[.\s]+$/, "");
+    const motivo = semPontoFinal(motivoIndeferimento);
+    const meses = semPontoFinal(mesesSemAcesso);
+    const textoMeses = /^\d+$/.test(meses) ? `${meses} ${Number(meses) === 1 ? "mês" : "meses"}` : meses;
+
     const finalTexts = selectedItems.map((item) => {
-      let result = item.text.replace(/{DEFESA_AI}/g, defesaAI);
-      if (motivoIndeferimento.trim() !== "") {
+      let result = item.text.replace(/{DEFESA_AI}/g, () => defesaAI);
+      if (textoMeses !== "") {
+        result = result.replace(/\[INFORMAR MESES SEM ACESSO\]/g, () => textoMeses);
+      }
+      if (motivo !== "") {
         result = result.replace(
           /\[descrever aqui o fundamento específico para a decisão\]/g,
-          motivoIndeferimento
+          () => motivo
         );
       }
       return result;
@@ -98,10 +125,10 @@ export function useRespostaDefesa() {
 
   /** Ao trocar de caso no lote, limpa o que é do cliente anterior (PA-53). O código escolhido fica. */
   function prepararTrocaDeCaso(): boolean {
-    const temDados = defesaAI.trim() !== "" || motivoIndeferimento.trim() !== "" || step === "generated";
+    const temDados = defesaAI.trim() !== "" || motivoIndeferimento.trim() !== "" || mesesSemAcesso.trim() !== "" || step === "generated";
     const jaEntregue = step === "generated" && entregue && !isTextoDesatualizado;
     if (temDados && !jaEntregue &&
-      !window.confirm("O nº da defesa, o motivo e o texto deste caso serão apagados. Deseja trocar de caso?")
+      !window.confirm("Os dados da defesa e o texto deste caso serão apagados. Deseja trocar de caso?")
     ) return false;
 
     limparDadosDoCaso();
@@ -112,6 +139,7 @@ export function useRespostaDefesa() {
     setStep("idle");
     setDefesaAI("");
     setMotivoIndeferimento("");
+    setMesesSemAcesso("");
     setGeneratedText("");
     setEmitido(null);
     setEntregue(false);
@@ -135,6 +163,12 @@ export function useRespostaDefesa() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  /** Data de hoje no horário local, AAAA-MM-DD. O toISOString usa UTC e, à noite, dá o dia seguinte (PA-61). */
+  const hojeLocal = () => {
+    const d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  };
+
   const downloadFile = (blob: Blob, ext: string) => {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -142,7 +176,7 @@ export function useRespostaDefesa() {
     const mat = matriculaDoTexto;
     a.download = mat
       ? `Resposta_Defesa_${mat}.${ext}`
-      : `Resposta_Defesa_${new Date().toISOString().split("T")[0]}.${ext}`;
+      : `Resposta_Defesa_${hojeLocal()}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -185,11 +219,12 @@ export function useRespostaDefesa() {
 
   return {
     // Estados expostos para a UI
-    dropdownOpen, setDropdownOpen,
+    dropdownOpen, setDropdownOpen, dropdownRef, calculatorRef,
     searchTerm, setSearchTerm,
     step, reviewMode, setReviewMode, copied,
     defesaAI, setDefesaAI,
     motivoIndeferimento, setMotivoIndeferimento,
+    pedeMesesSemAcesso, mesesSemAcesso, setMesesSemAcesso,
     generatedText, setGeneratedText: editarTexto, isTextoDesatualizado, pendencias,
     showCalculator, setShowCalculator,
     calcPrazo, setCalcPrazo,
