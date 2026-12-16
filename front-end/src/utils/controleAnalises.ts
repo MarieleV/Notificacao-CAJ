@@ -196,6 +196,17 @@ export interface CasoLote {
   "Status": string;
 }
 
+/**
+ * Posição do caso aberto dentro do lote. Usa o id do caso, porque a mesma matrícula pode aparecer
+ * mais de uma vez (PA-52). Se a matrícula foi digitada à mão, vale o primeiro caso com ela.
+ */
+export function posicaoNoLote<T extends { uniqueId?: string }>(
+  casos: T[], casoId: string, matricula: string, matriculaDe: (caso: T) => string
+): number {
+  const peloId = casoId ? casos.findIndex((c) => c.uniqueId === casoId && matriculaDe(c) === matricula) : -1;
+  return peloId >= 0 ? peloId : casos.findIndex((c) => matriculaDe(c) === matricula);
+}
+
 export type ResultadoImportacao =
   | { ok: true; casos: CasoLote[]; origem: string; mensagem: string }
   | { ok: false; tipo: "warning" | "error"; mensagem: string };

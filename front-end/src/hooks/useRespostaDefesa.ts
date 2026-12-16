@@ -14,7 +14,7 @@ export function useRespostaDefesa() {
   const [showCalculator, setShowCalculator] = useState(false);
 
   // Filtro de Matrícula (lote por responsável — mesmo da tela Redigir Notificação)
-  const filtroMatricula = useFiltroMatriculaLote("defesa");
+  const filtroMatricula = useFiltroMatriculaLote("defesa", prepararTrocaDeCaso);
 
   // 2. Estados dos Dados
   const [step, setStep] = useSessionStorage<"idle" | "generated">("defesa_step", "idle");
@@ -22,6 +22,10 @@ export function useRespostaDefesa() {
   const [defesaAI, setDefesaAI] = useSessionStorage("defesa_defesaAI", "");
   const [motivoIndeferimento, setMotivoIndeferimento] = useSessionStorage("defesa_motivoIndeferimento", "");
   const [generatedText, setGeneratedText] = useSessionStorage("defesa_generatedText", "");
+  // Dados usados na última geração: o arquivo baixado sai com eles, e não com os que estão na tela (PA-51).
+  const [emitido, setEmitido] = useSessionStorage<{ texto: string; defesaAI: string; matricula: string } | null>("defesa_emitido", null);
+  // Texto já copiado ou baixado: pode trocar de caso sem pedir confirmação.
+  const [entregue, setEntregue] = useState(false);
 
   // 3. Estados da Calculadora
   const [calcPrazo, setCalcPrazo] = useSessionStorage<string>("defesa_calcPrazo", "15");
@@ -50,13 +54,7 @@ export function useRespostaDefesa() {
     setSelectedCodes((prev) => (prev.includes(code) ? [] : [code]));
   };
 
-  const handleGenerate = () => {
-    if (selectedItems.length === 0) return;
-    if (camposObrigatoriosVazios) {
-      alert("Por favor, preencha o Nº da Defesa A.I.");
-      return;
-    }
-
+  const montarTexto = () => {
     const finalTexts = selectedItems.map((item) => {
       let result = item.text.replace(/{DEFESA_AI}/g, defesaAI);
       if (motivoIndeferimento.trim() !== "") {
@@ -68,12 +66,62 @@ export function useRespostaDefesa() {
       return result;
     });
 
-    setGeneratedText(finalTexts.join("\n\n---------------------------\n\n"));
+    return finalTexts.join("\n\n---------------------------\n\n");
+  };
+
+  const handleGenerate = () => {
+    if (selectedItems.length === 0) return;
+    if (camposObrigatoriosVazios) {
+      alert("Por favor, preencha o Nº da Defesa A.I.");
+      return;
+    }
+
+    const texto = montarTexto();
+    setGeneratedText(texto);
+    setEmitido({ texto, defesaAI, matricula: filtroMatricula.matricula.trim() });
+    setEntregue(false);
     setStep("generated");
   };
 
+  // Compara com o texto gerado, e não com o editado: só avisa se os dados da tela dariam outro texto (PA-51).
+  // Informar a matrícula depois de gerar sem ela não conta como mudança de cliente.
+  const isTextoDesatualizado = step === "generated" && !!emitido && (
+    montarTexto() !== emitido.texto ||
+    (emitido.matricula !== "" && emitido.matricula !== filtroMatricula.matricula.trim())
+  );
+
+  const editarTexto = (texto: string) => {
+    setGeneratedText(texto);
+    setEntregue(false);
+  };
+
+  /** Ao trocar de caso no lote, limpa o que é do cliente anterior (PA-53). O código escolhido fica. */
+  function prepararTrocaDeCaso(): boolean {
+    const temDados = defesaAI.trim() !== "" || motivoIndeferimento.trim() !== "" || step === "generated";
+    const jaEntregue = step === "generated" && entregue && !isTextoDesatualizado;
+    if (temDados && !jaEntregue &&
+      !window.confirm("O nº da defesa, o motivo e o texto deste caso serão apagados. Deseja trocar de caso?")
+    ) return false;
+
+    limparDadosDoCaso();
+    return true;
+  }
+
+  function limparDadosDoCaso() {
+    setStep("idle");
+    setDefesaAI("");
+    setMotivoIndeferimento("");
+    setGeneratedText("");
+    setEmitido(null);
+    setEntregue(false);
+  }
+
+  const matriculaDoTexto = emitido?.matricula || filtroMatricula.matricula.trim();
+  const defesaDoTexto = emitido?.defesaAI ?? defesaAI;
+
   const handleCopy = async () => {
     await navigator.clipboard.writeText(generatedText);
+    setEntregue(true);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -82,7 +130,7 @@ export function useRespostaDefesa() {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const mat = filtroMatricula.matricula.trim();
+    const mat = matriculaDoTexto;
     a.download = mat
       ? `Resposta_Defesa_${mat}.${ext}`
       : `Resposta_Defesa_${new Date().toISOString().split("T")[0]}.${ext}`;
@@ -90,11 +138,12 @@ export function useRespostaDefesa() {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
+    setEntregue(true);
   };
 
   const handleDownloadWord = async () => {
     try {
-      const blob = await exportarParecerWord({ texto_final: generatedText, protocolo: defesaAI, autoInfracao: "", matricula: filtroMatricula.matricula.trim() });
+      const blob = await exportarParecerWord({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto });
       downloadFile(blob, "docx");
     } catch (error: any) {
       console.error(error);
@@ -104,7 +153,7 @@ export function useRespostaDefesa() {
 
   const handleDownloadPDF = async () => {
     try {
-      const blob = await exportarParecerPDF({ texto_final: generatedText, protocolo: defesaAI, autoInfracao: "", matricula: filtroMatricula.matricula.trim() });
+      const blob = await exportarParecerPDF({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto });
       downloadFile(blob, "pdf");
     } catch (error: any) {
       console.error(error);
@@ -115,11 +164,8 @@ export function useRespostaDefesa() {
   function limparTela() {
     if (!window.confirm("Tem certeza que deseja limpar a tela?")) return;
     
-    setStep("idle");
+    limparDadosDoCaso();
     setSelectedCodes([]);
-    setDefesaAI("");
-    setMotivoIndeferimento("");
-    setGeneratedText("");
     setCalcPrazo("15");
     setCalcCustomPrazo("");
     setCalcDataInicial("");
@@ -133,7 +179,7 @@ export function useRespostaDefesa() {
     step, reviewMode, setReviewMode, copied,
     defesaAI, setDefesaAI,
     motivoIndeferimento, setMotivoIndeferimento,
-    generatedText, setGeneratedText,
+    generatedText, setGeneratedText: editarTexto, isTextoDesatualizado,
     showCalculator, setShowCalculator,
     calcPrazo, setCalcPrazo,
     calcCustomPrazo, setCalcCustomPrazo,

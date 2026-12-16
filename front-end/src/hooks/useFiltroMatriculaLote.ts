@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useSessionStorage } from "./useSessionStorage";
 import { kvGet } from "../utils/kvStorage";
-import { CasoLote, importarCasosDoControleAnalises } from "../utils/controleAnalises";
+import { CasoLote, importarCasosDoControleAnalises, posicaoNoLote } from "../utils/controleAnalises";
 import {
   BASE_CLIENTE_KEY, CLIENTE_VAZIO, ClienteLocalizado, LinhaBaseCliente, buscarClienteNaBase,
 } from "../utils/baseCliente";
@@ -23,14 +23,17 @@ export interface FiltroModalState {
 /**
  * @param prefixo prefixo das chaves do sessionStorage (ex.: "calc", "defesa"),
  *                para que cada tela mantenha seu próprio filtro.
+ * @param antesDeTrocarCaso chamada antes de ir para outro caso do lote; se devolver `false`, a troca é cancelada.
  */
-export function useFiltroMatriculaLote(prefixo: string) {
+export function useFiltroMatriculaLote(prefixo: string, antesDeTrocarCaso?: () => boolean) {
   const [modal, setModal] = useState<FiltroModalState | null>(null);
 
   const [casos, setCasos] = useSessionStorage<CasoLote[]>(`${prefixo}_loteCasos`, []);
   const [origemCasos, setOrigemCasos] = useSessionStorage<string>(`${prefixo}_loteOrigem`, "");
   const [filtroResponsavel, setFiltroResponsavel] = useSessionStorage(`${prefixo}_filtroResponsavel`, "");
   const [matricula, setMatricula] = useSessionStorage(`${prefixo}_matricula`, "");
+  // Caso aberto no lote. A matrícula não basta para saber a posição: ela pode se repetir (PA-52).
+  const [casoAtualId, setCasoAtualId] = useSessionStorage(`${prefixo}_casoAtualId`, "");
   const [clienteData, setClienteData] = useSessionStorage<ClienteLocalizado>(`${prefixo}_clienteData`, CLIENTE_VAZIO);
 
   // Base de clientes (somente leitura): é carregada na tela Redigir Notificação e persistida no IndexedDB.
@@ -62,7 +65,7 @@ export function useFiltroMatriculaLote(prefixo: string) {
     : [];
 
   const totalCasos = casosResponsavel.length;
-  const currentCasoIndex = casosResponsavel.findIndex((row) => String(row["Matrícula"] || "") === matricula);
+  const currentCasoIndex = posicaoNoLote(casosResponsavel, casoAtualId, matricula, (row) => String(row["Matrícula"] || ""));
 
   // ── Ações ───────────────────────────────────────────────────────────────
   const importarDoControleAnalises = () => {
@@ -119,27 +122,34 @@ export function useFiltroMatriculaLote(prefixo: string) {
     else setClienteData(CLIENTE_VAZIO);
   };
 
+  const irParaCaso = (caso: CasoLote) => {
+    setCasoAtualId(caso.uniqueId);
+    irParaMatricula(String(caso["Matrícula"] || ""));
+  };
+
   const handleSelectResponsavel = (resp: string) => {
+    const primeiro = resp ? casos.find((row) => String(row["Responsável"] || "").trim() === resp) : undefined;
+    if (primeiro && antesDeTrocarCaso && !antesDeTrocarCaso()) return;
     setFiltroResponsavel(resp);
-    if (!resp) return;
-    const primeiro = casos.find((row) => String(row["Responsável"] || "").trim() === resp);
-    if (primeiro) irParaMatricula(String(primeiro["Matrícula"] || ""));
+    if (primeiro) irParaCaso(primeiro);
   };
 
   const navegarCaso = (direction: "next" | "prev") => {
     if (totalCasos === 0) return;
+    if (antesDeTrocarCaso && !antesDeTrocarCaso()) return;
     let newIndex: number;
     if (direction === "next") {
       newIndex = currentCasoIndex >= 0 && currentCasoIndex < totalCasos - 1 ? currentCasoIndex + 1 : 0;
     } else {
       newIndex = currentCasoIndex > 0 ? currentCasoIndex - 1 : totalCasos - 1;
     }
-    irParaMatricula(String(casosResponsavel[newIndex]["Matrícula"] || ""));
+    irParaCaso(casosResponsavel[newIndex]);
   };
 
   /** Limpa matrícula/responsável/cliente, mantendo os casos importados (igual à tela de Notificação). */
   const limparFiltro = () => {
     setMatricula("");
+    setCasoAtualId("");
     setFiltroResponsavel("");
     setClienteData(CLIENTE_VAZIO);
   };
