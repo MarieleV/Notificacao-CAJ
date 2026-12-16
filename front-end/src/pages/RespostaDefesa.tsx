@@ -40,6 +40,7 @@ export function RespostaDefesa() {
               customPrazo={hook.calcCustomPrazo}
               setCustomPrazo={hook.setCalcCustomPrazo}
               dataFinal={hook.calcDataFinal}
+              containerRef={hook.calculatorRef}
             />
           </>
         }
@@ -51,10 +52,10 @@ export function RespostaDefesa() {
           {/* Bloco 1 — Seleção de Códigos */}
           <SectionBlock
             number={1}
-            title="Seleção de Códigos de Infração"
+            title="Seleção do Código de Infração"
             description="Selecione a infração referente ao caso do cliente"
           >
-            <div className="relative">
+            <div ref={hook.dropdownRef} className="relative">
               <button
                 type="button"
                 onClick={() => hook.setDropdownOpen((v) => !v)}
@@ -65,8 +66,8 @@ export function RespostaDefesa() {
               >
                 <span className={hook.selectedCodes.length === 0 ? "text-ink-muted" : "text-ink font-medium"}>
                   {hook.selectedCodes.length === 0
-                    ? "Clique para selecionar códigos de infração..."
-                    : `${hook.selectedCodes.length} código(s) selecionado(s)`}
+                    ? "Clique para selecionar o código de infração..."
+                    : "1 código selecionado"}
                 </span>
                 <ChevronDown size={16} className={`text-gray-400 transition-transform ${hook.dropdownOpen ? "rotate-180" : ""}`} />
               </button>
@@ -144,7 +145,7 @@ export function RespostaDefesa() {
             {(hook.selectedCodes.length === 0 || hook.camposObrigatoriosVazios) && (
               <Alert tone="warning" className="mt-4">
                 {hook.selectedCodes.length === 0
-                  ? "Selecione ao menos um código de infração para habilitar a geração de defesa."
+                  ? "Selecione o código de infração para habilitar a geração da defesa."
                   : "Preencha o Nº da Defesa A.I. para prosseguir."}
               </Alert>
             )}
@@ -172,7 +173,20 @@ export function RespostaDefesa() {
                 />
               </div>
 
-              <div className="md:col-span-2">
+              {hook.pedeMesesSemAcesso && (
+                <div className="md:col-span-2">
+                  <label htmlFor="defesa-meses" className={labelClass}>Meses sem acesso para leitura</label>
+                  <input
+                    id="defesa-meses"
+                    value={hook.mesesSemAcesso}
+                    onChange={(e) => hook.setMesesSemAcesso(e.target.value)}
+                    placeholder="Ex: 3 ou 08/2026, 09/2026 e 10/2026"
+                    className={inputClass}
+                  />
+                </div>
+              )}
+
+              <div className={hook.pedeMesesSemAcesso ? "md:col-span-3" : "md:col-span-2"}>
                 <label htmlFor="motivo-indeferimento" className={labelClass}>Motivo do indeferimento</label>
                 <textarea
                   id="motivo-indeferimento"

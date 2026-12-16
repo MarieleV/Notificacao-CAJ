@@ -1,7 +1,7 @@
 // Campos que o operador precisa completar na resposta de defesa (PA-54).
 // O Word e o PDF usam a mesma regra (PENDENCIAS_REGEX em backend-caj/src/services/documentService.js);
 // mantenha as duas iguais.
-const PENDENCIAS_REGEX = /(R\$\s*(?=[\d.,]*X)[\dX.]*[\dX](?:,[\dX]{2})?|\b(?=[\d/]*X)[\dX]{2}\/[\dX]{2}\/[\dX]{4}\b|\${3,}|\bX{4,}\b|de\/em(?= [\dX]+ dias)|\bXX(?= dias)|indeferida\/deferida(?: parcialmente)?|\[INFORMAR MESES SEM ACESSO\]|\[descrever aqui o fundamento específico para a decisão\])/g;
+const PENDENCIAS_REGEX = /(R\$\s*(?=[\d.,]*X)[\dX.]*[\dX](?:,[\dX]{2})?|\b(?=[\d/]*X)[\dX]{2}\/[\dX]{2}\/[\dX]{4}\b|\${3,}|\bX{4,}\b|\bXX(?= dias)|indeferida\/deferida(?: parcialmente)?|\[INFORMAR MESES SEM ACESSO\]|\[descrever aqui o fundamento específico para a decisão\])/g;
 
 export interface TrechoDefesa {
   texto: string;
@@ -24,7 +24,7 @@ const nomeDaPendencia = (trecho: string): string => {
   if (trecho.startsWith("[descrever")) return "motivo da decisão";
   if (trecho.startsWith("[INFORMAR")) return "meses sem acesso";
   if (trecho.startsWith("XXXX")) return "descrição da infração";
-  if (trecho.includes("/") && trecho !== "de/em") return "data";
+  if (trecho.includes("/")) return "data";
   return "prazo em dias";
 };
 
@@ -36,6 +36,5 @@ export function listarPendencias(texto: string): string[] {
     const nome = nomeDaPendencia(trecho);
     contagem.set(nome, (contagem.get(nome) ?? 0) + 1);
   }
-  // "de/em" e "XX dias" são o mesmo campo: o prazo não leva contagem.
-  return [...contagem].map(([nome, n]) => (n > 1 && nome !== "prazo em dias" ? `${nome} (${n})` : nome));
+  return [...contagem].map(([nome, n]) => (n > 1 ? `${nome} (${n})` : nome));
 }

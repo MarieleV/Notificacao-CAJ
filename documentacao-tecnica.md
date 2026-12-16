@@ -222,7 +222,8 @@ No Word, o mesmo objetivo de caber numa folha é buscado de outro jeito, porque 
   - um numeral romano de `I` a `XXXIX` seguido do travessão “–” (`IV – DA DECISÃO ADMINISTRATIVA`);
   - um numeral romano seguido de hífen comum, só quando o resto da linha está todo em maiúsculas (`VI - CONCLUSÃO`). Assim os incisos citados da resolução, que usam hífen e texto normal (`V - Derivação do ramal predial antes do hidrômetro`), não ficam em negrito.
 - `[EDIÇÃO PECULIAR]` e `<adicionar fato novo ao processo>` são marcadores de revisão e saem em vermelho (`#FF0000`) no Word, no PDF e na pré-visualização da Ouvidoria. A lista fica em `RED_MARKERS`, repetida no `documentService.js` e no `useProcessoOuvidoria`; as duas precisam ser mantidas iguais.
-- Na resposta de defesa, os campos ainda não preenchidos (`R$ XXX,XX`, `XX/XX/XXXX`, `$$$$$$$$$$$`, “indeferida/deferida parcialmente” etc.) também saem em vermelho. Isso só acontece quando a requisição traz `marcar_pendencias: true`, enviado pelo Retorno de Defesa; os pareceres da Ouvidoria não mudam. A regra fica em `PENDENCIAS_REGEX`, repetida no `documentService.js` e em `utils/pendenciasDefesa.ts` (front-end); as duas precisam ser mantidas iguais. No PDF, o parágrafo com campo pendente sai alinhado à esquerda, porque o PDFKit perde espaços em texto justificado de várias cores; preenchido, volta a ser justificado.
+- Na resposta de defesa, os campos ainda não preenchidos (`R$ XXX,XX`, `XX/XX/XXXX`, `$$$$$$$$$$$`, “indeferida/deferida parcialmente” etc.) também saem em vermelho. Isso só acontece quando a requisição traz `marcar_pendencias: true`, enviado pelo Retorno de Defesa; os pareceres da Ouvidoria não mudam. A regra fica em `PENDENCIAS_REGEX`, repetida no `documentService.js` e em `utils/pendenciasDefesa.ts` (front-end); as duas precisam ser mantidas iguais. No PDF, o parágrafo com campo pendente sai alinhado à esquerda, porque justificado em várias cores fica com espaços desiguais; preenchido, volta a ser justificado.
+- No PDF do parecer, o espaço entre um trecho em negrito e o seguinte fica no fim do trecho anterior (`moverEspacoInicial`), porque o PDFKit apara os espaços das pontas ao justificar (PA-67).
 - O logo é lido de `public/logo-docx-vale.jpg`; se o arquivo não for encontrado, o documento é gerado sem ele. Na Vercel, a pasta `public` entra no pacote da função pelo `includeFiles` do `vercel.json` (PA-16).
 
 ### 5.5. Utilitário de criptografia (`crypto.js`)
@@ -414,7 +415,7 @@ Hook genérico que se comporta como `useState`, mas lê o valor inicial do `sess
 | --- | --- | --- | --- |
 | Redator | `sessionStorage` (`redator_*`) | Etapa, texto gerado, códigos, variante marcada e variante usada na última geração, dados do formulário, lote de casos (`excelDataResp`) | Estados visuais (menus abertos, carregando) |
 | Redator | IndexedDB (`baseCliente`) | Base de dados de clientes carregada da planilha | – |
-| Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, texto gerado, dados usados na última geração (`defesa_emitido`), parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, caso aberto, origem, responsável, matrícula e dados do cliente) | Modo preview/edição; se o texto já foi baixado ou copiado |
+| Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, meses sem acesso, texto gerado, dados usados na última geração (`defesa_emitido`), parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, caso aberto, origem, responsável, matrícula e dados do cliente) | Modo preview/edição; se o texto já foi baixado ou copiado |
 | Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência; filtro de matrícula (mesmos campos da Defesa) | Textos dos laudos |
 | Ouvidoria | `sessionStorage` (`ouv_*`, mais de 40 chaves) | Fluxo, campos do processo, variáveis dos templates, opções da guia Sansys, calculadora de prazos | Etapa e **texto gerado** |
 | Análises Pendentes | `localStorage` (`@ControleAnalises:state`) | Nomes dos arquivos, resultados processados, filtros e ordenação | Planilhas brutas (só em memória); lista filtrada (recalculada a partir dos resultados e dos filtros) |
@@ -449,12 +450,14 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 
 - Aceita **um único código** por vez (selecionar outro substitui o anterior; selecionar o mesmo desmarca).
 - Exige o nº da Defesa A.I. Ao gerar, substitui `{DEFESA_AI}` e, se informado, o marcador do fundamento do indeferimento. O texto continua com `R$ XXX,XX`, `XX/XX/XXXX` e a alternativa “indeferida/deferida parcialmente” para o operador resolver na revisão.
+- O ponto final do motivo e dos meses sem acesso é retirado, porque o modelo já traz o ponto.
+- O 20012 mostra o campo **Meses sem acesso para leitura** (opcional), que substitui `[INFORMAR MESES SEM ACESSO]`. Um número sai como “3 meses”; outro texto sai como foi digitado.
 - Os campos por preencher aparecem em vermelho, e a tela lista o que falta (`listarPendencias`, em `utils/pendenciasDefesa.ts`). Copiar ou baixar com campo pendente pede confirmação, e o operador pode seguir, para completar no Word.
 - Se os dados da tela passam a dar um texto diferente do gerado (código, nº da defesa, motivo ou matrícula), mostra o aviso “Texto desatualizado” (`isTextoDesatualizado`). O texto não é apagado.
-- Ao trocar de caso no lote, apaga o nº da defesa, o motivo e o texto do caso anterior, e mantém o código escolhido. Pede confirmação quando há dados preenchidos, a não ser que o texto já tenha sido baixado ou copiado.
+- Ao trocar de caso no lote, apaga o nº da defesa, o motivo, os meses sem acesso e o texto do caso anterior, e mantém o código escolhido. Pede confirmação quando há dados preenchidos, a não ser que o texto já tenha sido baixado ou copiado.
 - Contém a calculadora de dias úteis (prazo de 15 dias ou personalizado, a partir de uma data).
 - Usa o filtro de matrícula em lote (`useFiltroMatriculaLote("defesa")`, seção 10.6).
-- Exporta Word e PDF por `exportarParecerWord/PDF` (`services/api.ts`, as mesmas da Ouvidoria) com o nome `Resposta_Defesa_<matrícula>`, ou `Resposta_Defesa_<data>` quando não há matrícula informada. A matrícula é a de quando o texto foi gerado, e não a que estiver na tela.
+- Exporta Word e PDF por `exportarParecerWord/PDF` (`services/api.ts`, as mesmas da Ouvidoria) com o nome `Resposta_Defesa_<matrícula>`, ou `Resposta_Defesa_<data>` (data local) quando não há matrícula informada. A matrícula é a de quando o texto foi gerado, e não a que estiver na tela.
 
 ### 10.3. `useCalculadoraMulta`
 
@@ -558,8 +561,8 @@ A tela é envolvida por um *error boundary* e usa um modal para avisos de upload
 
 O cabeçalho tem o botão da **Calculadora de Dias Úteis**, uma janela flutuante: data inicial, prazo (15 dias ou personalizado) e data final calculada, com botão de copiar.
 
-1. **Seleção de Códigos de Infração:** escolhe-se uma infração (busca por código, título ou categoria).
-2. **Dados da Notificação:** filtro de matrícula em lote (seção 10.6), nº da Defesa A.I. (obrigatório) e fundamento do indeferimento (opcional).
+1. **Seleção do Código de Infração:** escolhe-se uma infração (busca por código, título ou categoria).
+2. **Dados da Notificação:** filtro de matrícula em lote (seção 10.6), nº da Defesa A.I. (obrigatório) e fundamento do indeferimento (opcional). No 20012, também os meses sem acesso (opcional).
 3. **Revisão e Edição do Texto:** o operador completa os campos em vermelho (decisão, valores, datas, prazos) e ajusta o texto; um aviso lista o que falta. Se os dados da tela mudarem depois de gerar, aparece o aviso “Texto desatualizado”.
 4. **Exportação e Entrega:** botões PDF e Word.
 
@@ -761,7 +764,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 50 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55 e 56) e 15 abertos: 6 a corrigir (PA-57 a PA-62) e 9 à espera da CAJ (PA-10, 34, 48, 49, 50, 63, 64, 65 e 66). Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida.
+**Situação em dezembro/2026:** 57 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62 e 67) e 10 abertos, todos à espera da CAJ (PA-10, 34, 48, 49, 50, 63, 64, 65, 66 e 68). Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -777,21 +780,15 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-48 | `useProcessoOuvidoria` | Dois textos a confirmar. Prorrogação: o texto conta os 60 dias úteis “do prazo de vencimento constante no Auto de Infração”, e a data é calculada a partir de hoje. Não é recurso, deferir por LA padronizada: o texto concede 60 dias para padronizar a quem já padronizou | CAJ informar o que vale em cada caso |
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
 | PA-50 | `useProcessoOuvidoria` | Nos demais pareceres que retiram multa (LA padronizada, violação de corte, atualização cadastral e “não é recurso”), o texto sempre diz que a fatura foi corrigida; se a fatura já foi paga, a restituição só pode ser informada no guia Sansys, e os dois ficam diferentes | CAJ informar se esses pareceres também devem ter a versão com restituição |
-| PA-57 | `defesas.ts`, `useRespostaDefesa` | Motivo terminado em ponto sai com ponto duplo, nos 25 modelos | Retirar o ponto final do motivo ao montar o texto |
-| PA-58 | `defesas.ts` | Nos códigos 20410, 20417, 20011 e 20012 sai “serão aplicadas as seguintes penalidades: Penalidades mantidas:” | Deixar uma só das frases, conforme a resposta do PA-64 |
 | PA-63 | `defesas.ts`, `notificacoes.ts` | Prazo para padronizar no 20402 e no 20402 HD: a defesa diz 90 dias; a notificação do 20402 diz 90 dias úteis; a do 20402 HD diz 90 dias na versão só multa e 90 dias úteis na versão com padronização | CAJ informar se são dias úteis ou corridos |
 | PA-64 | `defesas.ts` | Nos códigos 20402, 20402 HD, 20406, 20410, 20417, 20011 e 20012, a defesa ou a notificação diz que padronizar no prazo evita a multa, mas ela aparece em “Penalidades mantidas” | CAJ informar se a multa é mantida ou condicionada à padronização |
 | PA-65 | `defesas.ts` | O 20419 traz o valor fixo de R$ 480,80 | CAJ confirmar se o valor continua valendo |
 | PA-66 | `defesas.ts` | O modelo `Prazo` aparece na lista como “Impedimento para execução de serviços”, mas o texto trata de prorrogação de prazo | CAJ confirmar o nome do modelo |
+| PA-68 | `defesas.ts` | O 20401 (desperdício de água no racionamento) cita o inciso XIII com o trecho “quando estas possam afetar a eficiência dos serviços”, igual ao do inciso I (20400) | Conferir com o texto oficial da Resolução se o trecho pertence ao inciso XIII |
 
 ### 17.3. Prioridade baixa (manutenção)
 
-| ID | Onde | Problema | Sugestão |
-| --- | --- | --- | --- |
-| PA-59 | `defesas.ts` | Português: “será aplicado multa”; “Recusa voluntaria”; falta “por” depois de “Multa” em 20408, 20409, 20413, 20416, 20418 e 20419; maiúscula no meio da frase em 20406 e `Prazo`; “de/em XX dias” no `Prazo` | Corrigir os textos |
-| PA-60 | `RespostaDefesa` | A tela fala em “códigos”, mas aceita um só; a lista de códigos e a calculadora não fecham ao clicar fora | Ajustar os textos e fechar ao clicar fora, como na Ouvidoria |
-| PA-61 | `useRespostaDefesa` | Sem matrícula, o nome do arquivo usa a data em UTC e, à noite, sai com o dia seguinte (visto no código, não testado) | Usar a data local |
-| PA-62 | `defesas.ts`, `RespostaDefesa` | O 20012 pede `[INFORMAR MESES SEM ACESSO]`, mas a tela não tem esse campo | Criar o campo, só para o 20012 |
+Nenhum item aberto.
 
 ### 17.4. Itens resolvidos
 
@@ -847,6 +844,13 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-54 | Retorno de Defesa: os campos por preencher saem em vermelho na tela, no Word e no PDF, e a tela lista o que falta. Copiar ou baixar com campo pendente pede confirmação, mas não é bloqueado |
 | PA-55 | A instrução interna “Quando houver solicitação de instalação de caixa padrão...” saiu dos 20 modelos de defesa. Ficou a frase que informa a data final do prazo |
 | PA-56 | Retorno de Defesa: o botão **Visualizar** volta a sair do modo de edição (mesma correção do PA-42) |
+| PA-57 | Retorno de Defesa: motivo terminado em ponto não gera mais ponto duplo |
+| PA-58 | Nos códigos 20410, 20417, 20011 e 20012 saiu a linha “Penalidades mantidas:”, que repetia “serão aplicadas as seguintes penalidades:”. Se a multa é mantida ou condicionada continua no PA-64 |
+| PA-59 | Português dos modelos de defesa corrigido: “será aplicada multa”, “caso o usuário”, “Multa por ...” em 20408, 20409, 20413, 20416, 20418 e 20419, maiúsculas no meio da frase, “prazo em XX dias” no modelo `Prazo` e, no 20416, “restabelecimento irregular” (estava “estabelecimento”). Conferido comparando os 25 modelos antes e depois |
+| PA-60 | Retorno de Defesa: a tela fala em um código só, e a lista de códigos e a calculadora fecham ao clicar fora |
+| PA-61 | Retorno de Defesa: sem matrícula, o nome do arquivo usa a data local. Testado com o relógio às 22h30 |
+| PA-62 | Retorno de Defesa: o 20012 tem o campo **Meses sem acesso para leitura** |
+| PA-67 | No PDF dos pareceres, o espaço depois de uma palavra em negrito podia sumir (“11/2026com aplicação”). Acontecia em parágrafos de mais de uma linha. Conferido em 64 pareceres da Ouvidoria: nenhum espaço perdido entre palavras, mesmo número de páginas, e o Word não mudou |
 
 ### 17.5. Itens resolvidos em parte
 
