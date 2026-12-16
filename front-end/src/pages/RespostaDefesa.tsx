@@ -10,6 +10,7 @@ import { CalculadoraDiasUteis } from "../components/shared/CalculadoraDiasUteis"
 import { FiltroMatriculaLote } from "../components/shared/FiltroMatriculaLote";
 import { Alert, Badge, Button, hintClass, inputClass, labelClass, PageHeader, textareaClass } from "../components/shared/ui";
 import { CATEGORY_COLORS } from "../services/categorias";
+import { separarPendencias } from "../utils/pendenciasDefesa";
 
 // 1. Importando o Hook
 import { useRespostaDefesa } from "../hooks/useRespostaDefesa";
@@ -202,12 +203,14 @@ export function RespostaDefesa() {
             <SectionBlock
               number={3}
               title="Revisão e Edição do Texto"
-              description='Preencha os campos "XXX" e ajuste qualquer detalhe necessário.'
+              description="Preencha os campos em vermelho e ajuste qualquer detalhe necessário."
               className="animate-slideUp"
               headerAction={
                 <div className="flex items-center gap-2 w-full justify-between md:justify-end mt-3 md:mt-0">
                   <Badge tone="success" icon={CheckCircle2} className="hidden md:inline-flex">Pronto para edição</Badge>
+                  {/* Sem o preventDefault, o clique tira o foco do texto, o onBlur já muda para a visualização e o clique volta para a edição (PA-56). */}
                   <Button
+                    onMouseDown={(e) => e.preventDefault()}
                     variant="secondary"
                     size="sm"
                     onClick={() => hook.setReviewMode(hook.reviewMode === "preview" ? "edit" : "preview")}
@@ -244,13 +247,20 @@ export function RespostaDefesa() {
                   </div>
                 </div>
               )}
+              {hook.pendencias.length > 0 && (
+                <Alert tone="warning" className="mb-4">
+                  Falta preencher: {hook.pendencias.join(", ")}.
+                </Alert>
+              )}
               {hook.reviewMode === "preview" ? (
                 <div
                   onClick={() => hook.setReviewMode("edit")}
                   title="Clique para editar"
                   className="w-full min-h-96 p-5 bg-gray-50 border border-gray-200 rounded-md text-[13px] text-ink leading-relaxed whitespace-pre-wrap cursor-text transition-colors hover:border-brand/40 hover:bg-white"
                 >
-                  {hook.generatedText}
+                  {separarPendencias(hook.generatedText).map((t, i) => (
+                    <span key={i} className={t.pendente ? "text-red-600" : undefined}>{t.texto}</span>
+                  ))}
                 </div>
               ) : (
                 <textarea

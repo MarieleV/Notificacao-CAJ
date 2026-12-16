@@ -3,6 +3,7 @@ import { useSessionStorage } from "./useSessionStorage";
 import { useFiltroMatriculaLote } from "./useFiltroMatriculaLote";
 import { calculateEndDate } from "../utils/dates";
 import { DEFESAS_TEMPLATES } from "../services/defesas";
+import { listarPendencias } from "../utils/pendenciasDefesa";
 import { exportarParecerWord, exportarParecerPDF } from "../services/api";
 
 export function useRespostaDefesa() {
@@ -119,7 +120,15 @@ export function useRespostaDefesa() {
   const matriculaDoTexto = emitido?.matricula || filtroMatricula.matricula.trim();
   const defesaDoTexto = emitido?.defesaAI ?? defesaAI;
 
+  // Campos que ainda faltam no texto, já contando o que foi editado à mão (PA-54).
+  const pendencias = step === "generated" ? listarPendencias(generatedText) : [];
+
+  const confirmarComPendencias = (acao: string) =>
+    pendencias.length === 0 ||
+    window.confirm(`Ainda falta preencher no texto:\n\n- ${pendencias.join("\n- ")}\n\nDeseja ${acao} mesmo assim?`);
+
   const handleCopy = async () => {
+    if (!confirmarComPendencias("copiar")) return;
     await navigator.clipboard.writeText(generatedText);
     setEntregue(true);
     setCopied(true);
@@ -142,8 +151,9 @@ export function useRespostaDefesa() {
   };
 
   const handleDownloadWord = async () => {
+    if (!confirmarComPendencias("baixar")) return;
     try {
-      const blob = await exportarParecerWord({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto });
+      const blob = await exportarParecerWord({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto, marcar_pendencias: true });
       downloadFile(blob, "docx");
     } catch (error: any) {
       console.error(error);
@@ -152,8 +162,9 @@ export function useRespostaDefesa() {
   };
 
   const handleDownloadPDF = async () => {
+    if (!confirmarComPendencias("baixar")) return;
     try {
-      const blob = await exportarParecerPDF({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto });
+      const blob = await exportarParecerPDF({ texto_final: generatedText, protocolo: defesaDoTexto, autoInfracao: "", matricula: matriculaDoTexto, marcar_pendencias: true });
       downloadFile(blob, "pdf");
     } catch (error: any) {
       console.error(error);
@@ -179,7 +190,7 @@ export function useRespostaDefesa() {
     step, reviewMode, setReviewMode, copied,
     defesaAI, setDefesaAI,
     motivoIndeferimento, setMotivoIndeferimento,
-    generatedText, setGeneratedText: editarTexto, isTextoDesatualizado,
+    generatedText, setGeneratedText: editarTexto, isTextoDesatualizado, pendencias,
     showCalculator, setShowCalculator,
     calcPrazo, setCalcPrazo,
     calcCustomPrazo, setCalcCustomPrazo,

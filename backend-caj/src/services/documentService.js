@@ -33,33 +33,37 @@ const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>",
   "[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]"];
 const isRedMarker = (part) => RED_MARKERS.includes(part);
 
+// Campos que o operador precisa completar na resposta de defesa (PA-54). Só saem em vermelho quando a
+// tela pede (marcar_pendencias), para não mudar os pareceres da Ouvidoria.
+// A tela usa a mesma regra (front-end/src/utils/pendenciasDefesa.ts); mantenha as duas iguais.
+const PENDENCIAS_REGEX = /(R\$\s*(?=[\d.,]*X)[\dX.]*[\dX](?:,[\dX]{2})?|\b(?=[\d/]*X)[\dX]{2}\/[\dX]{2}\/[\dX]{4}\b|\${3,}|\bX{4,}\b|de\/em(?= [\dX]+ dias)|\bXX(?= dias)|indeferida\/deferida(?: parcialmente)?|\[INFORMAR MESES SEM ACESSO\]|\[descrever aqui o fundamento específico para a decisão\])/g;
+
+// Separa cada pedaço da linha ({ text, bold, isRed }) nos campos pendentes, que ficam em vermelho.
+const separarPendencias = (partes) => partes.flatMap((parte) =>
+  parte.text.split(PENDENCIAS_REGEX)
+    .map((text, i) => ({ ...parte, text, isRed: parte.isRed || i % 2 !== 0 }))
+    .filter((p) => p.text !== ""));
+
 // ==============================================================================
 // FUNÇÕES UTILITÁRIAS INTERNAS
 // ==============================================================================
 
-const formatTextToDocx = (text) => {
+const formatTextToDocx = (text, marcarPendencias = false) => {
   const lines = text.split('\n');
   return lines.map(line => {
     const isBoldLine = isFullBoldLine(line);
 
     // Suporte para **negrito** inline (ex: texto **forte** texto)
     const parts = line.split(/\*\*(.*?)\*\*/g);
-    const textRuns = parts.map((part, index) => {
-      if (part === "") return null;
-      // Índices ímpares são as palavras que estavam dentro dos **
-      const isPartBold = isBoldLine || (index % 2 !== 0);
-      
-      // Marcadores de revisão saem em vermelho
-      const isRed = isRedMarker(part);
+    const partes = parts.map((part, index) => ({
+      text: part,
+      bold: isBoldLine || (index % 2 !== 0), // Índices ímpares são as palavras que estavam dentro dos **
+      isRed: isRedMarker(part) // Marcadores de revisão saem em vermelho
+    })).filter(p => p.text !== "");
 
-      return new TextRun({ 
-        text: part, 
-        bold: isPartBold, 
-        color: isRed ? "FF0000" : undefined, 
-        font: "Arial", 
-        size: 22 
-      });
-    }).filter(Boolean);
+    const textRuns = (marcarPendencias ? separarPendencias(partes) : partes).map(({ text, bold, isRed }) =>
+      new TextRun({ text, bold, color: isRed ? "FF0000" : undefined, font: "Arial", size: 22 })
+    );
 
     // Garante espaçamento caso a linha seja vazia
     if (textRuns.length === 0) {
@@ -89,17 +93,17 @@ const getLogoPath = () => path.join(__dirname, "../../public", "logo-docx-vale.j
 // SERVIÇOS EXPORTADOS
 // ==============================================================================
 
-const buildParecerWord = async (textoFinal) => {
+const buildParecerWord = async (textoFinal, { marcarPendencias = false } = {}) => {
   const doc = new Document({
     sections: [{
       properties: { margin: { top: 1134, right: 1134, bottom: 1134, left: 1134 } },
-      children: formatTextToDocx(textoFinal)
+      children: formatTextToDocx(textoFinal, marcarPendencias)
     }]
   });
   return await Packer.toBuffer(doc);
 };
 
-const buildParecerPdf = (textoFinal) => {
+const buildParecerPdf = (textoFinal, { marcarPendencias = false } = {}) => {
   return new Promise((resolve, reject) => {
     // Margem equivalente aos 1134 twips usados no Word (1134 / 20 = 56.7pt)
     const doc = new PDFDocument({ margin: 56.7, size: "A4" });
@@ -120,11 +124,15 @@ const buildParecerPdf = (textoFinal) => {
       } else {
         // Separa partes normais de partes em **negrito**
         const parts = safeLine.split(/\*\*(.*?)\*\*/g);
-        const validParts = parts.map((part, index) => ({
+        const partes = parts.map((part, index) => ({
           text: part,
           bold: isBoldLine || (index % 2 !== 0),
           isRed: isRedMarker(part) // Marcadores de revisão saem em vermelho
         })).filter(p => p.text !== "");
+        const validParts = marcarPendencias ? separarPendencias(partes) : partes;
+        // Com o texto justificado, o PDFKit come o espaço entre pedaços de cores diferentes ("XXdias").
+        // Por isso o parágrafo com campo pendente fica à esquerda; preenchido, volta a ser justificado.
+        const temPendencia = validParts.length > partes.length;
 
         // Desenha os pedaços na mesma linha (continued: true)
         validParts.forEach((partObj, idx) => {
@@ -137,11 +145,11 @@ const buildParecerPdf = (textoFinal) => {
           // O Segredo do PDFKit: O alinhamento só deve ser declarado no 1º fragmento de texto
           const options = {
             continued: !isLast,
-            lineGap: isLast ? 2 : 0
+            lineGap: isLast || temPendencia ? 2 : 0
           };
 
           if (idx === 0) {
-            options.align = "justify";
+            options.align = temPendencia ? "left" : "justify";
           }
 
           doc.text(partObj.text, options);

@@ -74,7 +74,7 @@ export async function exportarPdfApi(payload: ExportarDocumentoPayload) {
 
 { /* ----------------- Pareceres (Ouvidoria e Retorno de Defesa) --------------------- */ }
 
-// O back-end só usa `texto_final` (e `tipoCaso` no nome do arquivo do cabeçalho);
+// O back-end só usa `texto_final`, `marcar_pendencias` (e `tipoCaso` no nome do arquivo do cabeçalho);
 // os demais campos são opcionais e mantidos para identificar o caso na requisição.
 export interface ExportarParecerPayload {
   texto_final: string;
@@ -86,6 +86,8 @@ export interface ExportarParecerPayload {
   protocolo?: string;
   autoInfracao?: string;
   matricula?: string;
+  /** Deixa em vermelho os campos ainda não preenchidos (R$ XXX,XX, XX/XX/XXXX etc.). */
+  marcar_pendencias?: boolean;
 }
 
 export const exportarParecerPDF = async (payload: ExportarParecerPayload): Promise<Blob> => {
