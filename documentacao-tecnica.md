@@ -447,6 +447,9 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 - `calculateResults` calcula, por linha, total correto, total cobrado, diferença e o volume recuperado (consumo regular menos consumo irregular), e soma os totais.
 - `handleGenerateText` monta o laudo de água ou de esgoto com os dados complementares (nº do AI, data da retirada, maior consumo após a regularização e referência); campos vazios saem como marcadores entre colchetes. O período do laudo (“de ... até ...”) usa o primeiro e o último mês válidos, ordenados por data, independentemente da ordem das linhas na tabela.
 - Os ids das linhas vêm de um contador do módulo. Como as linhas ficam no `sessionStorage`, `syncUid` ajusta o contador para começar depois do maior id salvo, evitando ids repetidos após recarregar a página.
+- Consumos e valores colados são lidos por `lerNumero` (`utils/masks.ts`), que aceita vírgula ou ponto; ponto seguido de três dígitos é milhar. O que não dá para entender é recusado com aviso ao colar ou marcado em vermelho ao digitar. Nos campos em R$, a digitação continua preenchendo a partir dos centavos.
+- O laudo só é gerado com todos os meses válidos e sem repetição (`errosDeMes`) e com os consumos legíveis. Se os dados da tela mudam depois de gerar, aparece “Laudo desatualizado”; o texto não é apagado.
+- Ao trocar de caso no lote, pede confirmação e apaga tabelas, dados complementares e laudos do caso anterior.
 - Usa o filtro de matrícula em lote (`useFiltroMatriculaLote("calc")`, seção 10.6). O botão Limpar também limpa o filtro.
 
 ### 10.4. `useControleAnalises`
@@ -473,7 +476,7 @@ O maior hook do sistema. Concentra:
 
 ### 10.6. `useFiltroMatriculaLote`
 
-Hook reutilizável que leva para Retorno de Defesa e Tabela de Multas o mesmo trabalho em lote do Redator. Recebe um prefixo (`defesa` ou `calc`), e cada tela guarda o próprio filtro no `sessionStorage`. A posição no lote vem do id do caso (`casoAtualId` e `posicaoNoLote`, em `utils/controleAnalises.ts`), porque a mesma matrícula pode aparecer mais de uma vez; o Redator usa a mesma função. A tela pode passar uma função chamada antes da troca, que limpa os próprios campos ou cancela a troca (usada pelo Retorno de Defesa).
+Hook reutilizável que leva para Retorno de Defesa e Tabela de Multas o mesmo trabalho em lote do Redator. Recebe um prefixo (`defesa` ou `calc`), e cada tela guarda o próprio filtro no `sessionStorage`. A posição no lote vem do id do caso (`casoAtualId` e `posicaoNoLote`, em `utils/controleAnalises.ts`), porque a mesma matrícula pode aparecer mais de uma vez; o Redator usa a mesma função. A tela pode passar uma função chamada antes da troca, que limpa os próprios campos ou cancela a troca (usada pelo Retorno de Defesa e pela Tabela de Multas).
 
 - **Importar do Controle de Análises:** usa `importarCasosDoControleAnalises` (seção 7.5), a mesma função do Redator, que já devolve os casos em Matrícula, Responsável, Código e Status. Avisa por modal se não houver dados ou se a tabela estiver vazia.
 - **Lote por responsável:** lista os responsáveis, seleciona o primeiro caso do escolhido e navega entre os casos dele (`navegarCaso`, anterior e próximo).
@@ -739,7 +742,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 57 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62 e 67) e 10 abertos, todos à espera da CAJ (PA-10, 34, 48, 49, 50, 63, 64, 65, 66 e 68). Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida.
+**Situação em dezembro/2026:** 61 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67, 69, 70, 71 e 72) e 19 abertos: 7 a corrigir (PA-74 a PA-80) e 12 à espera da CAJ (PA-10, 34, 48, 49, 50, 63, 64, 65, 66, 68, 73 e 81). Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida. Os itens PA-69 a PA-81 vieram da revisão da tela **Tabela de Multas** de 16/12/2026, com dados fictícios; as somas foram conferidas com 60 meses de valores aleatórios e estavam certas.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -760,10 +763,20 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-65 | `defesas.ts` | O 20419 traz o valor fixo de R$ 480,80 | CAJ confirmar se o valor continua valendo |
 | PA-66 | `defesas.ts` | O modelo `Prazo` aparece na lista como “Impedimento para execução de serviços”, mas o texto trata de prorrogação de prazo | CAJ confirmar o nome do modelo |
 | PA-68 | `defesas.ts` | O 20401 (desperdício de água no racionamento) cita o inciso XIII com o trecho “quando estas possam afetar a eficiência dos serviços”, igual ao do inciso I (20400) | Conferir com o texto oficial da Resolução se o trecho pertence ao inciso XIII |
+| PA-73 | `useCalculadoraMulta`, `CalculadoraMulta` | Quando o cliente pagou a mais, o laudo diz “Valor a ser lançado: -R$ 200,00” e o resumo da tela diz “foi cobrado apenas” um valor maior que o correto | CAJ informar a frase do laudo; o resumo da tela já pode ser corrigido |
+| PA-74 | `useCalculadoraMulta` | O laudo, mesmo editado, se perde ao ir para outra tela e voltar; as tabelas continuam | Guardar os laudos no `sessionStorage` |
+| PA-75 | `CalculadoraMulta` | O laudo pode ser copiado com `[Nº do AI]`, `[data]`, `[m³]` e `[MM/AAAA]`, sem aviso | Avisar antes de copiar, como no Retorno de Defesa |
+| PA-76 | `useCalculadoraMulta` | Consumo irregular maior que o regular dá volume recuperado negativo, sem alerta | Avisar na linha |
+| PA-81 | `useCalculadoraMulta` | O laudo só identifica o caso pelo nº do AI | CAJ informar se deve trazer matrícula e nome do cliente |
 
 ### 17.3. Prioridade baixa (manutenção)
 
-Nenhum item aberto.
+| ID | Onde | Problema | Sugestão |
+| --- | --- | --- | --- |
+| PA-77 | `useCalculadoraMulta` | Diferença zero pode aparecer como “-R$ 0,00” e “cobrado a mais do cliente” | Arredondar para centavos antes de comparar |
+| PA-78 | `CalculadoraMulta`, `useCalculadoraMulta` | Português: “Nos 1 mês de irregularidade” e “[m³] m³” com o consumo base vazio | Corrigir os textos |
+| PA-79 | `CalculadoraMulta` | Campos com nome diferente do laudo: “Data de Retirada (Corte)” e “Consumo base” | Usar os nomes do laudo |
+| PA-80 | `useCalculadoraMulta` | Um segundo período se soma aos meses que já estavam, fora de ordem se for anterior (visto no código, não testado) | Ordenar as linhas por mês |
 
 ### 17.4. Itens resolvidos
 
@@ -826,6 +839,10 @@ Nenhum item aberto.
 | PA-61 | Retorno de Defesa: sem matrícula, o nome do arquivo usa a data local. Testado com o relógio às 22h30 |
 | PA-62 | Retorno de Defesa: o 20012 tem o campo **Meses sem acesso para leitura** |
 | PA-67 | No PDF dos pareceres, o espaço depois de uma palavra em negrito podia sumir (“11/2026com aplicação”). Acontecia em parágrafos de mais de uma linha. Conferido em 64 pareceres da Ouvidoria: nenhum espaço perdido entre palavras, mesmo número de páginas, e o Word não mudou |
+| PA-69 | Tabela de Multas: ao trocar de caso no lote, a tela pede confirmação e apaga tabelas, dados complementares e laudos do cliente anterior |
+| PA-70 | Tabela de Multas: se os valores, os dados complementares ou a matrícula mudam depois de gerar, aparece “Laudo desatualizado” |
+| PA-71 | Tabela de Multas: consumo base “49,5” não vira mais 495, “10.5” não vira 105 e “1360” colado num campo em R$ entra como 1.360,00. Valor colado que não dá para entender, negativo ou com várias células é recusado com aviso |
+| PA-72 | Tabela de Multas: mês em branco, incompleto, inexistente ou repetido é apontado na linha e impede gerar o laudo até ser corrigido |
 
 ### 17.5. Itens resolvidos em parte
 
