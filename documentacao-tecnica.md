@@ -580,7 +580,7 @@ Tabela com nome, login, perfil (etiqueta **Admin** ou **Usuário**) e status (**
 
 ### 13.1. Como o parecer é montado
 
-`handleGenerateParecer` escolhe o template pela combinação **é recurso? × tipo de caso × decisão**, preenche as variáveis e substitui campos vazios por marcadores como `[DATA GERAÇÃO AI]`, para o operador completar. Nos casos com botões de decisão (leitura, serviço e corte), a decisão começa vazia e o operador precisa escolhê-la. Nos demais casos ela assume “deferir” automaticamente. Em deferimento parcial, o texto termina com o lembrete em vermelho `<adicionar fato novo ao processo>`.
+`handleGenerateParecer` escolhe o template pela combinação **é recurso? × tipo de caso × decisão**, preenche as variáveis e substitui campos vazios por marcadores como `[DATA GERAÇÃO AI]`, para o operador completar. Nos casos com botões de decisão (leitura, serviço e corte), a decisão começa vazia e o operador precisa escolhê-la. Nos demais casos ela assume “deferir” automaticamente; para o guia Sansys vale `resultado`, que trata hidrômetro, by-pass e clandestina como indeferimento e a prorrogação à parte (PA-32 e PA-33). Em deferimento parcial, o texto termina com o lembrete em vermelho `<adicionar fato novo ao processo>`.
 
 Trechos que exigem julgamento humano são marcados com `[EDIÇÃO PECULIAR]` ou com texto entre colchetes e devem ser revisados antes da assinatura.
 
@@ -607,7 +607,7 @@ As opções do campo **Qual foi o fato gerador?** dependem da resposta a **É re
 | **Recurso**, leitura ou serviço, **deferir** por *LA padronizada* | Texto curto: exclusão das multas pela IN 83/2025 e fatura corrigida em anexo |
 | **Recurso**, leitura ou serviço, **deferir** por *fato novo* | Quatro variações (notificado ou multado; no serviço, voluntário ou involuntário). Inclui os dados da defesa prévia, se houver; quando multado e a fatura foi quitada, orienta a restituição por e-mail; encerra com as vantagens da caixa padrão |
 | **Recurso**, leitura ou serviço, **parcial** | Exclui as multas pela IN 83/2025, trata a fatura (quitada: restituição; não quitada: corrigida), prorroga a padronização por 60 dias úteis e lista os passos para padronizar |
-| **Recurso**, leitura ou serviço, **indeferir** | Ratifica a decisão. Explica que o pedido de revisão passou do prazo de 30 dias úteis da IN 83/2025, com as datas calculadas |
+| **Recurso**, leitura ou serviço, **indeferir** | Ratifica a decisão. Compara o pedido de revisão com o prazo de 30 dias úteis da IN 83/2025, com as datas calculadas; só diz “fora do prazo” quando as datas confirmam (PA-34) |
 | **Recurso**, corte, **deferir** | Dois formatos: “DEFERIR a manifestação” (apenas notificado) ou “RETIFICAR... RETIRANDO a(s) penalidade(s)” (multado). Texto no singular ou plural conforme haja padronização; cita o inciso X ou XXII |
 | **Recurso**, corte, **parcial** | Confirma a violação do corte (com imagens), retira só a multa de não padronização e prorroga o prazo por 60 dias úteis |
 | **Recurso**, corte, **indeferir** | Ratifica a decisão anterior e mantém a sanção; orienta parcelamento por e-mail |
@@ -722,18 +722,14 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 40 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 35, 38, 39, 40, 41, 42, 43, 44, 45, 46 e 47) e 9 abertos. Um deles já foi resolvido em parte (seção 17.5): o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
+**Situação em dezembro/2026:** 44 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46 e 47) e 5 abertos, todos à espera da CAJ. Dois já foram resolvidos em parte (seção 17.5): o PA-34 e o PA-10, que depende da CAJ conferir o inciso do 20418 e revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; os PA-48, PA-49 e PA-50 dependem só de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
 | PA-10 | `notificacoes.ts`, `defesas.ts` | O código 20418 cita o inciso XIV do Art. 144 nas notificações e o inciso XV nas defesas | Conferir com a resolução vigente e corrigir a biblioteca errada |
-| PA-32 | `useProcessoOuvidoria` | Em Hidrômetro danificado, By-pass e Ligação Clandestina, o parecer mantém a multa, mas o guia Sansys manda encerrar como “Processo Deferido... FAT corrigida”, porque `handleTipoCasoChange` grava a decisão “deferir” nesses casos | Tratar esses casos como indeferimento no guia |
-| PA-33 | `useProcessoOuvidoria`, `ProcessoOuvidoria` | Em Prorrogação, o guia Sansys diz “Processo Deferido... FAT corrigida” e esconde o bloco “Geração cód. 426 – Prorrogação de prazo” | Criar o texto de encerramento da prorrogação e mostrar o bloco 426 |
-| PA-34 | `useProcessoOuvidoria` | Recurso de leitura ou serviço, indeferir: o texto sempre diz que o pedido foi “fora do prazo”, mesmo quando a tela mostra “Dentro do prazo” | Só afirmar quando as datas confirmarem. A CAJ precisa definir o texto para o pedido dentro do prazo; até lá, usar um marcador |
-| PA-36 | `EditableCopyBlock`, `limparTela` | **Limpar tela** não apaga os textos editados no guia Sansys, que podem seguir para o próximo cliente | Recriar os blocos do guia ao limpar |
-| PA-37 | `useProcessoOuvidoria` | Ao mudar o caso ou os dados depois de emitir, a minuta antiga continua na tela e pode ser baixada com o nome do caso novo | Avisar que a minuta está desatualizada ou descartá-la |
+| PA-34 | `useProcessoOuvidoria` | Recurso de leitura ou serviço, indeferir: falta o texto para o pedido feito dentro do prazo de 30 dias úteis | CAJ definir o texto; até lá, sai um marcador (seção 17.5) |
 
 ### 17.2. Prioridade média
 
@@ -791,6 +787,10 @@ Nenhum item aberto.
 | PA-39 | Hidrômetro danificado com defesa prévia cita o inciso VI, com a redação já usada no Retorno de Defesa (`defesas.ts`). Conferir com o texto oficial da Resolução |
 | PA-40 | A pergunta “A fatura foi quitada?” também aparece no fato novo multado, e a resposta vale para o parecer e para o guia Sansys (`perguntaFaturaQuitada` e `temRestituicao`). Nos casos em que o parecer não trata da restituição, ela continua sendo informada no guia (PA-50) |
 | PA-41 | Violação de corte, parcial, apenas notificado: o parecer e o guia Sansys não dizem mais que a fatura foi corrigida, porque ainda não há multa em fatura |
+| PA-32 | Em Hidrômetro danificado, By-pass e Ligação Clandestina, o guia Sansys diz “Processo Indeferido. FAT X inalterada”, de acordo com o parecer. O guia usa `resultado`, e não a decisão gravada, que nesses casos é “deferir”. O campo da fatura passou a aparecer também em By-pass e Clandestina, porque o guia o usa; as opções da IN 83/2025 e o bloco do cód. 426 não aparecem nesses casos |
+| PA-33 | Em Prorrogação, o guia Sansys diz “Prorrogado prazo da padronização até [data]”, sem citar a fatura, e mostra o bloco do cód. 426, sempre como apenas notificado |
+| PA-36 | **Limpar tela** recria o guia Sansys (`versaoLimpeza`) e descarta os textos editados nele |
+| PA-37 | Se os dados da tela passam a gerar uma minuta diferente da emitida, aparece o aviso “Minuta desatualizada” (`isMinutaDesatualizada`). O texto não é apagado, e o arquivo baixado leva o nome do caso em que a minuta foi emitida |
 
 ### 17.5. Itens resolvidos em parte
 
@@ -799,6 +799,7 @@ Continuam abertos nas seções 17.1 a 17.3 pelo que falta.
 | ID | O que já foi feito | O que falta |
 | --- | --- | --- |
 | PA-10 | A categoria “Acesso” passou a ser `acesso`. A CAJ confirmou que o valor da multa de padronização e o inciso do modelo `Prazo` (marcador `$$$$$$$$$$$`) são preenchidos pelo funcionário que faz o cálculo; por isso o 20400 deixou de trazer R$ 480,40 fixo e passou a usar `R$ XXX,XX`, como os demais templates. O R$ 480,80 do 20419 é outra multa (recusa de atualização cadastral), não a de padronização. As bibliotecas foram unificadas: `INFRACTION_CODES` é a fonte única de códigos, títulos e categorias, e o Retorno de Defesa passou a ter os mesmos 24 códigos do Redigir Notificação (antes 20), com textos novos para 20402 HD, 20011, 20012 e 20013 e o 20402 separado do 20402 HD (seção 6.3). O 20419 ganhou o marcador do motivo, que antes era ignorado nesse código | Conferir com a resolução vigente o inciso do 20418 (XIV nas notificações, XV no texto da defesa); a CAJ revisar os textos novos de defesa |
+| PA-34 | O parecer só diz “fora do prazo” quando as datas confirmam. Dentro do prazo, sai `[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]`; sem as datas, ou com elas invertidas, sai `[CONFIRMAR SE O PEDIDO ESTÁ NO PRAZO]`. Os dois marcadores saem em vermelho na tela, no Word e no PDF | O texto da CAJ para indeferir um pedido feito dentro do prazo |
 
 ## 18. Glossário
 
