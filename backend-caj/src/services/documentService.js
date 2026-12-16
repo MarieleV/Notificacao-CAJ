@@ -36,7 +36,7 @@ const isRedMarker = (part) => RED_MARKERS.includes(part);
 // Campos que o operador precisa completar na resposta de defesa (PA-54). Só saem em vermelho quando a
 // tela pede (marcar_pendencias), para não mudar os pareceres da Ouvidoria.
 // A tela usa a mesma regra (front-end/src/utils/pendenciasDefesa.ts); mantenha as duas iguais.
-const PENDENCIAS_REGEX = /(R\$\s*(?=[\d.,]*X)[\dX.]*[\dX](?:,[\dX]{2})?|\b(?=[\d/]*X)[\dX]{2}\/[\dX]{2}\/[\dX]{4}\b|\${3,}|\bX{4,}\b|de\/em(?= [\dX]+ dias)|\bXX(?= dias)|indeferida\/deferida(?: parcialmente)?|\[INFORMAR MESES SEM ACESSO\]|\[descrever aqui o fundamento específico para a decisão\])/g;
+const PENDENCIAS_REGEX = /(R\$\s*(?=[\d.,]*X)[\dX.]*[\dX](?:,[\dX]{2})?|\b(?=[\d/]*X)[\dX]{2}\/[\dX]{2}\/[\dX]{4}\b|\${3,}|\bX{4,}\b|\bXX(?= dias)|indeferida\/deferida(?: parcialmente)?|\[INFORMAR MESES SEM ACESSO\]|\[descrever aqui o fundamento específico para a decisão\])/g;
 
 // Separa cada pedaço da linha ({ text, bold, isRed }) nos campos pendentes, que ficam em vermelho.
 const separarPendencias = (partes) => partes.flatMap((parte) =>
@@ -93,6 +93,14 @@ const getLogoPath = () => path.join(__dirname, "../../public", "logo-docx-vale.j
 // SERVIÇOS EXPORTADOS
 // ==============================================================================
 
+// Ao justificar, o PDFKit apara os espaços das pontas de cada pedaço da linha, e o espaço depois de uma
+// palavra em negrito sumia ("11/2026com aplicação"). No fim do pedaço anterior ele é preservado (PA-67).
+const moverEspacoInicial = (partes) => partes.map((parte, i) => {
+  const proxima = partes[i + 1];
+  const espacoDaProxima = proxima ? proxima.text.match(/^\s*/)[0] : "";
+  return { ...parte, text: (i > 0 ? parte.text.trimStart() : parte.text) + espacoDaProxima };
+}).filter((p) => p.text !== "");
+
 const buildParecerWord = async (textoFinal, { marcarPendencias = false } = {}) => {
   const doc = new Document({
     sections: [{
@@ -129,10 +137,11 @@ const buildParecerPdf = (textoFinal, { marcarPendencias = false } = {}) => {
           bold: isBoldLine || (index % 2 !== 0),
           isRed: isRedMarker(part) // Marcadores de revisão saem em vermelho
         })).filter(p => p.text !== "");
-        const validParts = marcarPendencias ? separarPendencias(partes) : partes;
-        // Com o texto justificado, o PDFKit come o espaço entre pedaços de cores diferentes ("XXdias").
-        // Por isso o parágrafo com campo pendente fica à esquerda; preenchido, volta a ser justificado.
-        const temPendencia = validParts.length > partes.length;
+        const separadas = marcarPendencias ? separarPendencias(partes) : partes;
+        // Parágrafo com campo pendente fica à esquerda, porque justificado em vários pedaços sai com
+        // espaços desiguais; preenchido, volta a ser justificado.
+        const temPendencia = separadas.length > partes.length;
+        const validParts = moverEspacoInicial(separadas);
 
         // Desenha os pedaços na mesma linha (continued: true)
         validParts.forEach((partObj, idx) => {
