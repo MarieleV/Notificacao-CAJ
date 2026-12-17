@@ -624,16 +624,16 @@ As opções do campo **Qual foi o fato gerador?** dependem da resposta a **É re
 
 | Situação | Resultado |
 | --- | --- |
-| **Recurso**, leitura ou serviço, **deferir** por *LA padronizada* | Texto curto: exclusão das multas pela IN 83/2025 e fatura corrigida em anexo |
+| **Recurso**, leitura ou serviço, **deferir** por *LA padronizada* | Texto curto: exclusão das multas pela IN 83/2025 e fatura corrigida em anexo ou, se a fatura foi quitada, orientação para pedir a restituição |
 | **Recurso**, leitura ou serviço, **deferir** por *fato novo* | Quatro variações (notificado ou multado; no serviço, voluntário ou involuntário). Inclui os dados da defesa prévia, se houver; quando multado e a fatura foi quitada, orienta a restituição por e-mail; encerra com as vantagens da caixa padrão |
 | **Recurso**, leitura ou serviço, **parcial** | Exclui as multas pela IN 83/2025, trata a fatura (quitada: restituição; não quitada: corrigida), prorroga a padronização por 60 dias úteis e lista os passos para padronizar |
 | **Recurso**, leitura ou serviço, **indeferir** | Ratifica a decisão. Compara o pedido de revisão com o prazo de 30 dias úteis da IN 83/2025, com as datas calculadas; só diz “fora do prazo” quando as datas confirmam (PA-34) |
-| **Recurso**, corte, **deferir** | Dois formatos: “DEFERIR a manifestação” (apenas notificado) ou “RETIFICAR... RETIRANDO a(s) penalidade(s)” (multado). Texto no singular ou plural conforme haja padronização; cita o inciso X ou XXII |
-| **Recurso**, corte, **parcial** | Confirma a violação do corte (com imagens), retira só a multa de não padronização e prorroga o prazo por 60 dias úteis |
+| **Recurso**, corte, **deferir** | Dois formatos: “DEFERIR a manifestação” (apenas notificado) ou “RETIFICAR... RETIRANDO a(s) penalidade(s)” (multado). Texto no singular ou plural conforme haja padronização; cita o inciso X ou XXII. Multado: fatura corrigida ou, se quitada, orientação para pedir a restituição |
+| **Recurso**, corte, **parcial** | Confirma a violação do corte (com imagens), retira só a multa de não padronização (multado: fatura corrigida ou, se quitada, restituição dessa multa) e prorroga o prazo por 60 dias úteis |
 | **Recurso**, corte, **indeferir** | Ratifica a decisão anterior e mantém a sanção; orienta parcelamento por e-mail |
 | **Recurso**, hd, by-pass ou clandestina | Texto único de manutenção das penalidades, com campos de veredicto a completar |
 | **Não é recurso**, leitura ou serviço | Parecer à Ouvidoria em cinco partes (I – Dos Fatos a V – Conclusão), com versão de revisão (deferir ou parcial) e de ratificação (indeferir) |
-| **Não é recurso**, LA padronizada, LA cadastral ou prorrogação | Textos curtos (cancelamento de multa ou nova prorrogação de 60 dias úteis) |
+| **Não é recurso**, LA padronizada, LA cadastral ou prorrogação | Textos curtos (cancelamento de multa ou nova prorrogação de 60 dias úteis, contados da data da decisão) |
 
 Se houve defesa prévia (exceto em LA padronizada, LA cadastral e prorrogação, que não a citam), a tela pede data e protocolo da defesa e do indeferimento, e o texto inclui o parágrafo padrão com a citação do Art. 144.
 
@@ -742,7 +742,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 66 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67, 69, 70, 71 e 72, mais os PA-34, 63, 64, 65 e 66, respondidos pela CAJ em 17/12/2026) e 14 abertos: 9 a corrigir (PA-48, PA-50 e PA-74 a PA-80) e 5 à espera da CAJ (PA-10, 49, 68, 73 e 81). O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; o PA-49 depende de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida. Os itens PA-69 a PA-81 vieram da revisão da tela **Tabela de Multas** de 16/12/2026, com dados fictícios; as somas foram conferidas com 60 meses de valores aleatórios e estavam certas.
+**Situação em dezembro/2026:** 68 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67, 69, 70, 71 e 72, mais os PA-34, 48, 50, 63, 64, 65 e 66, respondidos pela CAJ em 17/12/2026) e 12 abertos: 7 a corrigir (PA-74 a PA-80) e 5 à espera da CAJ (PA-10, 49, 68, 73 e 81). O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; o PA-49 depende de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida. Os itens PA-69 a PA-81 vieram da revisão da tela **Tabela de Multas** de 16/12/2026, com dados fictícios; as somas foram conferidas com 60 meses de valores aleatórios e estavam certas.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -754,9 +754,7 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 
 | ID | Onde | Problema | Sugestão |
 | --- | --- | --- | --- |
-| PA-48 | `useProcessoOuvidoria` | Prorrogação: o texto conta os 60 dias úteis “do prazo de vencimento constante no Auto de Infração”, mas a CAJ informou em 17/12/2026 que contam da data da decisão, que é a usada no cálculo. No “não é recurso” deferido por LA padronizada, a CAJ decidiu manter o texto | Corrigir o texto da prorrogação |
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
-| PA-50 | `useProcessoOuvidoria` | Nos demais pareceres que retiram multa (LA padronizada, violação de corte, atualização cadastral e “não é recurso”), o texto sempre diz que a fatura foi corrigida; se a fatura já foi paga, a restituição só pode ser informada no guia Sansys, e os dois ficam diferentes | A CAJ informou em 17/12/2026 que os pareceres de **recurso** devem orientar a restituição; os de “não é recurso” ficam como estão. Incluir a versão com restituição nos de recurso |
 | PA-68 | `defesas.ts` | O 20401 (desperdício de água no racionamento) cita o inciso XIII com o trecho “quando estas possam afetar a eficiência dos serviços”, igual ao do inciso I (20400) | Conferir com o texto oficial da Resolução se o trecho pertence ao inciso XIII |
 | PA-73 | `useCalculadoraMulta`, `CalculadoraMulta` | Quando o cliente pagou a mais, o laudo diz “Valor a ser lançado: -R$ 200,00” e o resumo da tela diz “foi cobrado apenas” um valor maior que o correto | CAJ informar a frase do laudo; o resumo da tela já pode ser corrigido |
 | PA-74 | `useCalculadoraMulta` | O laudo, mesmo editado, se perde ao ir para outra tela e voltar; as tabelas continuam | Guardar os laudos no `sessionStorage` |
@@ -815,7 +813,7 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-47 | Na Ouvidoria, a matrícula do analista escolhido aparece abaixo do campo; o botão diz “.docx”, o formato que é baixado; e, enquanto faltar algo, o botão de emitir fica desabilitado e a tela lista o que falta (`pendenciasParecer`), no lugar do alerta genérico |
 | PA-38 | O parágrafo da defesa prévia sai uma vez só. No fato novo ficou a versão do Art. 69, que traz a data das sanções, agora com o protocolo do indeferimento; no recurso de serviço indeferido, a que vem antes da decisão; em “não é recurso”, a da parte II |
 | PA-39 | Hidrômetro danificado com defesa prévia cita o inciso VI, com a redação já usada no Retorno de Defesa (`defesas.ts`). Conferir com o texto oficial da Resolução |
-| PA-40 | A pergunta “A fatura foi quitada?” também aparece no fato novo multado, e a resposta vale para o parecer e para o guia Sansys (`perguntaFaturaQuitada` e `temRestituicao`). Nos casos em que o parecer não trata da restituição, ela continua sendo informada no guia (PA-50) |
+| PA-40 | A pergunta “A fatura foi quitada?” também aparece no fato novo multado, e a resposta vale para o parecer e para o guia Sansys (`perguntaFaturaQuitada` e `temRestituicao`). Os pareceres de recurso que retiram multa também perguntam (PA-50) |
 | PA-41 | Violação de corte, parcial, apenas notificado: o parecer e o guia Sansys não dizem mais que a fatura foi corrigida, porque ainda não há multa em fatura |
 | PA-32 | Em Hidrômetro danificado, By-pass e Ligação Clandestina, o guia Sansys diz “Processo Indeferido. FAT X inalterada”, de acordo com o parecer. O guia usa `resultado`, e não a decisão gravada, que nesses casos é “deferir”. O campo da fatura passou a aparecer também em By-pass e Clandestina, porque o guia o usa; as opções da IN 83/2025 e o bloco do cód. 426 não aparecem nesses casos |
 | PA-33 | Em Prorrogação, o guia Sansys diz “Prorrogado prazo da padronização até [data]”, sem citar a fatura, e mostra o bloco do cód. 426, sempre como apenas notificado |
@@ -843,6 +841,8 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-64 | A CAJ informou em 17/12/2026 que, em serviço e leitura, quem padroniza no prazo não paga a multa, e em by-pass, ligação clandestina e violação de corte a multa é sempre cobrada. Os textos ficam como estão |
 | PA-65 | A multa por recusa de atualização cadastral do 20419 passou de R$ 480,80 para R$ 501,28 (CAJ, 17/12/2026) |
 | PA-66 | A CAJ decidiu em 17/12/2026 manter o nome “Impedimento para execução de serviços” no modelo `Prazo` |
+| PA-48 | Prorrogação: o parecer diz que os 60 dias úteis contam “da data desta decisão”, como informou a CAJ em 17/12/2026 e como já era feito no cálculo (antes dizia “do prazo de vencimento constante no Auto de Infração”). No “não é recurso” deferido por LA padronizada, a CAJ decidiu manter o texto |
+| PA-50 | Nos pareceres de **recurso** que retiram multa já lançada em fatura (leitura ou serviço deferido por LA padronizada; violação de corte multado, deferida ou parcial), a tela pergunta “A fatura foi quitada?”. Quitada, o parecer orienta pedir a restituição pelo e-mail atendimento@aguasdejoinville.com.br; não quitada, diz que a fatura foi corrigida, como antes. O guia Sansys segue a mesma resposta. Os de “não é recurso” ficam como estão, por decisão da CAJ de 17/12/2026. Conferido em 68 pareceres: com “não quitada”, só a prorrogação mudou |
 
 ### 17.5. Itens resolvidos em parte
 
