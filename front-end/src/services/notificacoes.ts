@@ -40,7 +40,7 @@ export const INFRACTION_CODES: InfractionCode[] = [
   {
     code: "20402 HD",
     title: "Violação do lacre do hidrômetro",
-    clauseMulta: "Descrição do fato gerador: Violação do lacre do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre do hidrômetro. Caso seja feita a padronização da ligação em até 90 dias, não será aplicado multa.",
+    clauseMulta: "Descrição do fato gerador: Violação do lacre do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre do hidrômetro. Caso seja feita a padronização da ligação em até 90 dias úteis, não será aplicado multa.",
     clauseMultaCP: "Descrição do fato gerador: Violação do lacre do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre do hidrômetro, conforme Art. 144, inciso XV. Além da multa, deverá providenciar a padronização obrigatória da ligação de água com inst. de caixa padrão em 90 (noventa) dias úteis, conforme Art. 144, § 3º. Caso usuário não atenda à obrigatoriedade de padronização, será aplicado multa por não padronização, juntamente com a multa pela infração cometida.",
     category: "fraude",
   },
@@ -152,8 +152,8 @@ export const INFRACTION_CODES: InfractionCode[] = [
   {
     code: "20418",
     title: "Violação do lacre da porta caixa ou cubículo de proteção do hidrômetro",
-    clauseMulta: "Descrição do fato gerador: Violação do lacre da porta caixa ou cubículo de proteção do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XIV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre da porta caixa ou cubículo de proteção do hidrômetro, conforme Art. 144, inciso XIV.",
-    clauseMultaCP: "Descrição do fato gerador: Violação do lacre da porta caixa ou cubículo de proteção do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XIV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre da porta caixa ou cubículo de proteção do hidrômetro, conforme Art. 144, inciso XIV.",
+    clauseMulta: "Descrição do fato gerador: Violação do lacre da porta caixa ou cubículo de proteção do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre da porta caixa ou cubículo de proteção do hidrômetro, conforme Art. 144, inciso XV.",
+    clauseMultaCP: "Descrição do fato gerador: Violação do lacre da porta caixa ou cubículo de proteção do hidrômetro.  Dispositivo legal infringido: Artigo 144, inciso XV da Resolução 019/2019 - ARIS.  Data da constatação:  Protocolo:  Funcionário:  Equipe:  Penalidade prevista: Multa por violação do lacre da porta caixa ou cubículo de proteção do hidrômetro, conforme Art. 144, inciso XV.",
     category: "fraude",
   },
   {

@@ -31,7 +31,7 @@ const TEXTOS_DEFESA: Record<CodigoInfracao, string> = {
     `Defesa A.I. nº {DEFESA_AI}
 A defesa apresentada pelo cliente foi analisada e indeferida/deferida parcialmente.
 Conforme o Art. 144, inciso XV, da Resolução nº 019/2019 da ARIS, constitui infração a prática decorrente de ação ou omissão do usuário que resulte em violação do lacre de proteção do cavalete, sujeitando-se à penalidade de multa.
-Motivo do indeferimento: [descrever aqui o fundamento específico para a decisão]. Entretanto, caso o usuário padronize a ligação de água dentro do prazo de 90 (noventa) dias, contados a partir da data de recebimento do Auto de Infração, não será aplicada multa.
+Motivo do indeferimento: [descrever aqui o fundamento específico para a decisão]. Entretanto, caso o usuário padronize a ligação de água dentro do prazo de 90 (noventa) dias úteis, contados a partir da data de recebimento do Auto de Infração, não será aplicada multa.
 O prazo para execução da padronização encerra-se em XX/XX/XXXX.
 Penalidades mantidas:
 
@@ -44,7 +44,7 @@ Penalidades mantidas:
     `Defesa A.I. nº {DEFESA_AI}
 A defesa apresentada pelo cliente foi analisada e indeferida/deferida parcialmente.
 Conforme o Art. 144, inciso XV, da Resolução nº 019/2019 da ARIS, constitui infração a prática decorrente de ação ou omissão do usuário que resulte em violação do lacre do hidrômetro, sujeitando-se à penalidade de multa.
-Motivo do indeferimento: [descrever aqui o fundamento específico para a decisão]. Entretanto, caso o usuário padronize a ligação de água dentro do prazo de 90 (noventa) dias, contados a partir da data de recebimento do Auto de Infração, não será aplicada multa.
+Motivo do indeferimento: [descrever aqui o fundamento específico para a decisão]. Entretanto, caso o usuário padronize a ligação de água dentro do prazo de 90 (noventa) dias úteis, contados a partir da data de recebimento do Auto de Infração, não será aplicada multa.
 O prazo para execução da padronização encerra-se em XX/XX/XXXX.
 Penalidades mantidas:
 
@@ -116,7 +116,7 @@ Conforme disposto no art. 48, inciso VI, da Norma de Referência ANA nº 11/2024
 Motivo do indeferimento: [descrever aqui o fundamento específico para a decisão].
 Permanece a obrigação de providenciar a atualização cadastral junto ao Prestador de Serviços até XX/XX/XXXX. O não atendimento sujeita o usuário à multa por recusa voluntária de atualização de dados cadastrais, conforme Art. 144, inciso XXVI, da Resolução 19/2019, alterada pela Resolução 55/2026 – ARIS.`,
   "20419":
-    `Defesa A.I. nº {DEFESA_AI}\nA defesa apresentada pelo cliente foi analisada e deferida parcialmente.\nConforme disposto no art. 48, inciso VI, da Norma de Referência ANA nº 11/2024, cabe ao titular do serviço público de saneamento básico estabelecer a responsabilidade dos usuários quanto à atualização cadastral, sendo dever do próprio usuário manter suas informações atualizadas junto ao Prestador de Serviços. Notificamos V.Sa. e identificamos que seu cadastro ainda não foi atualizado.\nMotivo do deferimento parcial: [descrever aqui o fundamento específico para a decisão].\nPenalidades mantidas:\n\n- Multa por recusa voluntária de atualização de dados cadastrais, no valor de R$ 480,80.`,
+    `Defesa A.I. nº {DEFESA_AI}\nA defesa apresentada pelo cliente foi analisada e deferida parcialmente.\nConforme disposto no art. 48, inciso VI, da Norma de Referência ANA nº 11/2024, cabe ao titular do serviço público de saneamento básico estabelecer a responsabilidade dos usuários quanto à atualização cadastral, sendo dever do próprio usuário manter suas informações atualizadas junto ao Prestador de Serviços. Notificamos V.Sa. e identificamos que seu cadastro ainda não foi atualizado.\nMotivo do deferimento parcial: [descrever aqui o fundamento específico para a decisão].\nPenalidades mantidas:\n\n- Multa por recusa voluntária de atualização de dados cadastrais, no valor de R$ 501,28.`,
 };
 
 const MODELO_PRAZO: DefesaTemplate = {
