@@ -397,7 +397,7 @@ Hook genérico que se comporta como `useState`, mas lê o valor inicial do `sess
 | Redator | `sessionStorage` (`redator_*`) | Etapa, texto gerado, códigos, variante marcada e variante usada na última geração, dados do formulário, lote de casos (`excelDataResp`) | Estados visuais (menus abertos, carregando) |
 | Redator | IndexedDB (`baseCliente`) | Base de dados de clientes carregada da planilha | – |
 | Retorno de Defesa | `sessionStorage` (`defesa_*`) | Etapa, código, nº da defesa, motivo, meses sem acesso, texto gerado, dados usados na última geração (`defesa_emitido`), parâmetros da calculadora de prazos; filtro de matrícula (lote de casos, caso aberto, origem, responsável, matrícula e dados do cliente) | Modo preview/edição; se o texto já foi baixado ou copiado |
-| Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência; filtro de matrícula (mesmos campos da Defesa) | Textos dos laudos |
+| Tabela de Multas | `sessionStorage` (`calc_*`) | Linhas de água e esgoto, períodos, nº do AI, data da retirada, consumo base e referência, textos dos laudos (também o editado) e laudos como foram gerados; filtro de matrícula (mesmos campos da Defesa) | Estados visuais (botão “Copiado”) |
 | Ouvidoria | `sessionStorage` (`ouv_*`, mais de 40 chaves) | Fluxo, campos do processo, variáveis dos templates, opções da guia Sansys, calculadora de prazos | Etapa e **texto gerado** |
 | Análises Pendentes | `localStorage` (`@ControleAnalises:state`) | Nomes dos arquivos, resultados processados, filtros e ordenação | Planilhas brutas (só em memória); lista filtrada (recalculada a partir dos resultados e dos filtros) |
 | Sessão (todas as telas) | `localStorage` (`caj_auth_token`, `caj_auth_user`) | Token JWT e dados públicos do usuário logado (id, login, nome, perfil) | – |
@@ -443,12 +443,12 @@ Cada tela tem um hook que concentra estado, regras e ações. O componente da te
 ### 10.3. `useCalculadoraMulta`
 
 - Mantém duas tabelas (água e esgoto) de `ManualRow`: mês, consumo regular, consumo irregular, valor correto, serviço correto, valor cobrado e serviço cobrado. Os valores corretos são calculados fora do sistema e digitados.
-- `handleGeneratePeriod` cria uma linha por mês de um período (`MM/AAAA a MM/AAAA`), sem duplicar meses existentes. `addRow`, `removeRow` e `changeRow` editam linhas, aplicando máscaras (moeda, mês/ano, números). `applyFillRange` replica um valor numa faixa de linhas (arrastar como no Excel).
-- `calculateResults` calcula, por linha, total correto, total cobrado, diferença e o volume recuperado (consumo regular menos consumo irregular), e soma os totais.
+- `handleGeneratePeriod` cria uma linha por mês de um período (`MM/AAAA a MM/AAAA`), sem duplicar meses existentes, e ordena as linhas por mês (`ordenarPorMes`). `addRow`, `removeRow` e `changeRow` editam linhas, aplicando máscaras (moeda, mês/ano, números). `applyFillRange` replica um valor numa faixa de linhas (arrastar como no Excel).
+- `calculateResults` calcula, por linha, total correto, total cobrado, diferença e o volume recuperado (consumo regular menos consumo irregular), e soma os totais, com valores arredondados para centavos (`centavos`). Consumo irregular maior que o regular mostra aviso na linha.
 - `handleGenerateText` monta o laudo de água ou de esgoto com os dados complementares (nº do AI, data da retirada, maior consumo após a regularização e referência); campos vazios saem como marcadores entre colchetes. O período do laudo (“de ... até ...”) usa o primeiro e o último mês válidos, ordenados por data, independentemente da ordem das linhas na tabela.
 - Os ids das linhas vêm de um contador do módulo. Como as linhas ficam no `sessionStorage`, `syncUid` ajusta o contador para começar depois do maior id salvo, evitando ids repetidos após recarregar a página.
 - Consumos e valores colados são lidos por `lerNumero` (`utils/masks.ts`), que aceita vírgula ou ponto; ponto seguido de três dígitos é milhar. O que não dá para entender é recusado com aviso ao colar ou marcado em vermelho ao digitar. Nos campos em R$, a digitação continua preenchendo a partir dos centavos.
-- O laudo só é gerado com todos os meses válidos e sem repetição (`errosDeMes`) e com os consumos legíveis. Se os dados da tela mudam depois de gerar, aparece “Laudo desatualizado”; o texto não é apagado.
+- O laudo só é gerado com todos os meses válidos e sem repetição (`errosDeMes`) e com os consumos legíveis. Se os dados da tela mudam depois de gerar, aparece “Laudo desatualizado”; o texto não é apagado. Se o laudo ainda tem marcador de dado complementar, a tela lista o que falta e copiar pede confirmação (`pendenciasDoLaudo`). Os laudos ficam no `sessionStorage`.
 - Ao trocar de caso no lote, pede confirmação e apaga tabelas, dados complementares e laudos do caso anterior.
 - Usa o filtro de matrícula em lote (`useFiltroMatriculaLote("calc")`, seção 10.6). O botão Limpar também limpa o filtro.
 
@@ -742,7 +742,7 @@ O sistema abre em `http://localhost:8080`. Outros comandos:
 
 Lista de problemas e riscos encontrados na leitura do código, em três faixas de prioridade. Os itens marcados como *a confirmar* dependem de teste ou de verificação no ambiente real.
 
-**Situação em dezembro/2026:** 68 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67, 69, 70, 71 e 72, mais os PA-34, 48, 50, 63, 64, 65 e 66, respondidos pela CAJ em 17/12/2026) e 12 abertos: 7 a corrigir (PA-74 a PA-80) e 5 à espera da CAJ (PA-10, 49, 68, 73 e 81). O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; o PA-49 depende de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida. Os itens PA-69 a PA-81 vieram da revisão da tela **Tabela de Multas** de 16/12/2026, com dados fictícios; as somas foram conferidas com 60 meses de valores aleatórios e estavam certas.
+**Situação em dezembro/2026:** 75 itens resolvidos (PA-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 67, 69, 70, 71, 72, 74, 75, 76, 77, 78, 79 e 80, mais os PA-34, 48, 50, 63, 64, 65 e 66, respondidos pela CAJ em 17/12/2026) e 6 abertos, todos à espera da CAJ (PA-10, 49, 68, 73, 81 e 82). O PA-10 já foi resolvido em parte (seção 17.5) e depende da CAJ revisar os textos novos de defesa. Os itens PA-32 a PA-49 vieram da revisão da tela **Ouvidoria e Recursos** de 15/12/2026, que gerou os pareceres de 64 combinações de caso, decisão e defesa prévia, com dados fictícios; o PA-49 depende de resposta da CAJ. Os downloads em Word e PDF não fizeram parte dessa revisão. Os itens PA-51 a PA-66 vieram da revisão da tela **Retorno de Defesa** de 16/12/2026, que gerou os 25 modelos com dados fictícios, com Word e PDF; a aparência dos arquivos não foi conferida. Os itens PA-69 a PA-81 vieram da revisão da tela **Tabela de Multas** de 16/12/2026, com dados fictícios; as somas foram conferidas com 60 meses de valores aleatórios e estavam certas.
 
 ### 17.1. Prioridade alta (podem gerar documento ou cálculo errado, ou expor o sistema)
 
@@ -757,19 +757,12 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-49 | `useProcessoOuvidoria` | Violação de corte, indeferir, apenas notificado: o texto diz “MANTENDO a sanção aplicada”, mas não houve multa | CAJ confirmar o texto |
 | PA-68 | `defesas.ts` | O 20401 (desperdício de água no racionamento) cita o inciso XIII com o trecho “quando estas possam afetar a eficiência dos serviços”, igual ao do inciso I (20400) | Conferir com o texto oficial da Resolução se o trecho pertence ao inciso XIII |
 | PA-73 | `useCalculadoraMulta`, `CalculadoraMulta` | Quando o cliente pagou a mais, o laudo diz “Valor a ser lançado: -R$ 200,00” e o resumo da tela diz “foi cobrado apenas” um valor maior que o correto | CAJ informar a frase do laudo; o resumo da tela já pode ser corrigido |
-| PA-74 | `useCalculadoraMulta` | O laudo, mesmo editado, se perde ao ir para outra tela e voltar; as tabelas continuam | Guardar os laudos no `sessionStorage` |
-| PA-75 | `CalculadoraMulta` | O laudo pode ser copiado com `[Nº do AI]`, `[data]`, `[m³]` e `[MM/AAAA]`, sem aviso | Avisar antes de copiar, como no Retorno de Defesa |
-| PA-76 | `useCalculadoraMulta` | Consumo irregular maior que o regular dá volume recuperado negativo, sem alerta | Avisar na linha |
 | PA-81 | `useCalculadoraMulta` | O laudo só identifica o caso pelo nº do AI | CAJ informar se deve trazer matrícula e nome do cliente |
+| PA-82 | `notificacoes.ts`, `defesas.ts` | O 20418 (violação do lacre da porta caixa ou cubículo de proteção do hidrômetro) cita o inciso XIV nas notificações e o XV no texto de defesa. Em 17/12/2026 as notificações tinham passado para o XV e voltaram para o XIV, a pedido da CAJ | CAJ confirmar se o texto de defesa também deve citar o XIV |
 
 ### 17.3. Prioridade baixa (manutenção)
 
-| ID | Onde | Problema | Sugestão |
-| --- | --- | --- | --- |
-| PA-77 | `useCalculadoraMulta` | Diferença zero pode aparecer como “-R$ 0,00” e “cobrado a mais do cliente” | Arredondar para centavos antes de comparar |
-| PA-78 | `CalculadoraMulta`, `useCalculadoraMulta` | Português: “Nos 1 mês de irregularidade” e “[m³] m³” com o consumo base vazio | Corrigir os textos |
-| PA-79 | `CalculadoraMulta` | Campos com nome diferente do laudo: “Data de Retirada (Corte)” e “Consumo base” | Usar os nomes do laudo |
-| PA-80 | `useCalculadoraMulta` | Um segundo período se soma aos meses que já estavam, fora de ordem se for anterior (visto no código, não testado) | Ordenar as linhas por mês |
+Nenhum item aberto.
 
 ### 17.4. Itens resolvidos
 
@@ -841,6 +834,13 @@ Lista de problemas e riscos encontrados na leitura do código, em três faixas d
 | PA-64 | A CAJ informou em 17/12/2026 que, em serviço e leitura, quem padroniza no prazo não paga a multa, e em by-pass, ligação clandestina e violação de corte a multa é sempre cobrada. Os textos ficam como estão |
 | PA-65 | A multa por recusa de atualização cadastral do 20419 passou de R$ 480,80 para R$ 501,28 (CAJ, 17/12/2026) |
 | PA-66 | A CAJ decidiu em 17/12/2026 manter o nome “Impedimento para execução de serviços” no modelo `Prazo` |
+| PA-74 | Tabela de Multas: os laudos, mesmo editados, ficam salvos ao ir para outra tela e voltar (`calc_waterReportText`, `calc_sewageReportText` e os laudos como foram gerados, no `sessionStorage`) |
+| PA-75 | Tabela de Multas: se o laudo tem dado complementar por preencher (`[Nº do AI]`, `[data]`, `[consumo]` ou `[MM/AAAA]`), a tela avisa o que falta e copiar pede confirmação (`pendenciasDoLaudo`) |
+| PA-76 | Tabela de Multas: consumo irregular maior que o regular mostra aviso na linha, porque o volume recuperado do mês fica negativo. O laudo continua podendo ser gerado |
+| PA-77 | Tabela de Multas: totais e diferenças são arredondados para centavos (`centavos`); diferença zero aparece como “R$ 0,00” e “sem diferença” |
+| PA-78 | Tabela de Multas: o resumo diz “No mês de irregularidade apurado” quando há um mês só, e o laudo sem consumo informado diz “[consumo] m³” |
+| PA-79 | Tabela de Multas: os campos se chamam “Data da retirada da irregularidade”, “Maior consumo após a regularização (m³)” e “Mês de referência desse consumo”, como no laudo |
+| PA-80 | Tabela de Multas: ao gerar um período, as linhas são ordenadas por mês (`ordenarPorMes`); as de mês em branco ou inválido ficam no fim |
 | PA-48 | Prorrogação: o parecer diz que os 60 dias úteis contam “da data desta decisão”, como informou a CAJ em 17/12/2026 e como já era feito no cálculo (antes dizia “do prazo de vencimento constante no Auto de Infração”). No “não é recurso” deferido por LA padronizada, a CAJ decidiu manter o texto |
 | PA-50 | Nos pareceres de **recurso** que retiram multa já lançada em fatura (leitura ou serviço deferido por LA padronizada; violação de corte multado, deferida ou parcial), a tela pergunta “A fatura foi quitada?”. Quitada, o parecer orienta pedir a restituição pelo e-mail atendimento@aguasdejoinville.com.br; não quitada, diz que a fatura foi corrigida, como antes. O guia Sansys segue a mesma resposta. Os de “não é recurso” ficam como estão, por decisão da CAJ de 17/12/2026. Conferido em 68 pareceres: com “não quitada”, só a prorrogação mudou |
 
@@ -850,7 +850,7 @@ Continuam abertos na seção 17.1 pelo que falta.
 
 | ID | O que já foi feito | O que falta |
 | --- | --- | --- |
-| PA-10 | A categoria “Acesso” passou a ser `acesso`. A CAJ confirmou que o valor da multa de padronização e o inciso do modelo `Prazo` (marcador `$$$$$$$$$$$`) são preenchidos pelo funcionário que faz o cálculo; por isso o 20400 deixou de trazer R$ 480,40 fixo e passou a usar `R$ XXX,XX`, como os demais templates. O valor do 20419 é outra multa (recusa de atualização cadastral), não a de padronização; desde 17/12/2026 é R$ 501,28 (PA-65). As bibliotecas foram unificadas: `INFRACTION_CODES` é a fonte única de códigos, títulos e categorias, e o Retorno de Defesa passou a ter os mesmos 24 códigos do Redigir Notificação (antes 20), com textos novos para 20402 HD, 20011, 20012 e 20013 e o 20402 separado do 20402 HD (seção 6.3). O 20419 ganhou o marcador do motivo, que antes era ignorado nesse código. A CAJ confirmou em 17/12/2026 que o 20418 é o inciso XV, e as notificações, que diziam XIV, foram corrigidas | A CAJ revisar os textos novos de defesa |
+| PA-10 | A categoria “Acesso” passou a ser `acesso`. A CAJ confirmou que o valor da multa de padronização e o inciso do modelo `Prazo` (marcador `$$$$$$$$$$$`) são preenchidos pelo funcionário que faz o cálculo; por isso o 20400 deixou de trazer R$ 480,40 fixo e passou a usar `R$ XXX,XX`, como os demais templates. O valor do 20419 é outra multa (recusa de atualização cadastral), não a de padronização; desde 17/12/2026 é R$ 501,28 (PA-65). As bibliotecas foram unificadas: `INFRACTION_CODES` é a fonte única de códigos, títulos e categorias, e o Retorno de Defesa passou a ter os mesmos 24 códigos do Redigir Notificação (antes 20), com textos novos para 20402 HD, 20011, 20012 e 20013 e o 20402 separado do 20402 HD (seção 6.3). O 20419 ganhou o marcador do motivo, que antes era ignorado nesse código. As notificações do 20418 citam o inciso XIV: a troca para o XV feita em 17/12/2026 foi desfeita no mesmo dia, a pedido da CAJ (PA-82) | A CAJ revisar os textos novos de defesa |
 
 ## 18. Glossário
 

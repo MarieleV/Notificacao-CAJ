@@ -37,6 +37,31 @@ const getPeriodBounds = (rows: ManualRow[]) => {
   return { startMonth: months[0].label, endMonth: months[months.length - 1].label };
 };
 
+/** Ordena as linhas pelo mês; as de mês em branco ou inválido ficam no fim, na ordem em que estavam (PA-80). */
+const ordenarPorMes = (rows: ManualRow[]) => {
+  const chave = (r: ManualRow) => parseMonthYear(r.monthYear)?.getTime() ?? null;
+  return [...rows].sort((a, b) => {
+    const ka = chave(a), kb = chave(b);
+    if (ka === null || kb === null) return ka === kb ? 0 : ka === null ? 1 : -1;
+    return ka - kb;
+  });
+};
+
+/** Arredonda para centavos e evita o "-0", que aparecia como "-R$ 0,00" (PA-77). */
+const centavos = (n: number) => Math.round(n * 100) / 100 + 0;
+
+/** Marcadores que o laudo usa quando falta um dado complementar, com o nome do campo na tela (PA-75). */
+const MARCADORES_DO_LAUDO: [string, string][] = [
+  ["[Nº do AI]", "Número do AI"],
+  ["[data]", "Data da retirada da irregularidade"],
+  ["[consumo]", "Maior consumo após a regularização"],
+  ["[MM/AAAA]", "Mês de referência desse consumo"],
+];
+
+/** Campos complementares que ainda aparecem como marcador no texto do laudo. */
+export const pendenciasDoLaudo = (texto: string) =>
+  MARCADORES_DO_LAUDO.filter(([marcador]) => texto.includes(marcador)).map(([, campo]) => campo);
+
 const CAMPOS_DE_CONSUMO: (keyof ManualRow)[] = ["consumption", "irregularConsumption"];
 const limparConsumo = (val: string) => val.replace(/[^0-9.,]/g, "");
 
@@ -102,12 +127,14 @@ export function useCalculadoraMulta() {
   syncUid(waterRows);
   syncUid(sewageRows);
 
-  // ─── Estados Temporários (Sem Persistência) ───
-  const [waterReportText, setWaterReportText] = useState("");
-  const [sewageReportText, setSewageReportText] = useState("");
+  // Laudos, mesmo editados, ficam salvos ao ir para outra tela e voltar (PA-74).
+  const [waterReportText, setWaterReportText] = useSessionStorage("calc_waterReportText", "");
+  const [sewageReportText, setSewageReportText] = useSessionStorage("calc_sewageReportText", "");
   // Laudo como foi gerado, para saber se os dados da tela mudaram depois (PA-70).
-  const [waterEmitido, setWaterEmitido] = useState<LaudoEmitido | null>(null);
-  const [sewageEmitido, setSewageEmitido] = useState<LaudoEmitido | null>(null);
+  const [waterEmitido, setWaterEmitido] = useSessionStorage<LaudoEmitido | null>("calc_waterEmitido", null);
+  const [sewageEmitido, setSewageEmitido] = useSessionStorage<LaudoEmitido | null>("calc_sewageEmitido", null);
+
+  // ─── Estados Temporários (Sem Persistência) ───
   const [copiedWater, setCopiedWater] = useState(false);
   const [copiedSewage, setCopiedSewage] = useState(false);
 
@@ -145,7 +172,7 @@ export function useCalculadoraMulta() {
     setFn((prev) => {
       const existingMonths = prev.map(r => r.monthYear);
       const filteredRows = generatedRows.filter(r => !existingMonths.includes(r.monthYear));
-      return [...prev, ...filteredRows];
+      return ordenarPorMes([...prev, ...filteredRows]);
     });
   }
 
@@ -238,9 +265,9 @@ export function useCalculadoraMulta() {
       
       const diffM3 = Number((consReg - consIrreg).toFixed(2));
 
-      const totalCorrect = correctVal + correctServ;
-      const totalCharged = chargedVal + chargedServ;
-      const diff = totalCorrect - totalCharged;
+      const totalCorrect = centavos(correctVal + correctServ);
+      const totalCharged = centavos(chargedVal + chargedServ);
+      const diff = centavos(totalCorrect - totalCharged);
 
       totalM3 += diffM3;
       grandCorrect += totalCorrect;
@@ -249,7 +276,9 @@ export function useCalculadoraMulta() {
       return { row, totalCorrect, totalCharged, diff, diffM3 };
     });
 
-    const grandDiff = grandCorrect - grandCharged;
+    grandCorrect = centavos(grandCorrect);
+    grandCharged = centavos(grandCharged);
+    const grandDiff = centavos(grandCorrect - grandCharged);
     totalM3 = Number(totalM3.toFixed(2));
 
     return { calcRows, totalM3, grandCorrect, grandCharged, grandDiff };
@@ -278,7 +307,7 @@ export function useCalculadoraMulta() {
     
     const textAi = aiNumber || "[Nº do AI]";
     const textData = removalDate || "[data]";
-    const textConsumoBase = normalizarConsumo(baseConsumption) || "[m³]";
+    const textConsumoBase = normalizarConsumo(baseConsumption) || "[consumo]";
     const textRef = postRegRef || "[MM/AAAA]";
     const textMeses = qtdMeses === 1 ? "1 mês" : `${qtdMeses} meses`;
 
@@ -321,6 +350,8 @@ Volume total recuperado: ${formattedTotalM3} m³.`;
 
   function handleCopy(text: string, setCopiedState: React.Dispatch<React.SetStateAction<boolean>>) {
     if (!text) return;
+    const faltam = pendenciasDoLaudo(text);
+    if (faltam.length > 0 && !window.confirm(`O laudo ainda tem campos por preencher: ${faltam.join(", ")}. Deseja copiar mesmo assim?`)) return;
     navigator.clipboard.writeText(text).catch(() => {
       const el = document.createElement("textarea");
       el.value = text;

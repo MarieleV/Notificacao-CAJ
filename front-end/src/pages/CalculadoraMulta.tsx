@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 
 import { labelMonth } from "./../utils/dates";
-import { fmtBRL } from "./../utils/masks";
+import { fmtBRL, lerNumero } from "./../utils/masks";
 import { DatePicker } from "./../components/shared/DatePicker";
 import { MonthYearPicker } from "./../components/shared/MonthYearPicker";
 import { MonthYearRangePicker } from "./../components/shared/MonthYearRangePicker";
@@ -13,7 +13,7 @@ import { SectionBlock } from "./../components/shared/SectionBlock";
 import { FiltroMatriculaLote } from "./../components/shared/FiltroMatriculaLote";
 import { Alert, Button, buttonClass, inputClass, labelClass, PageHeader, textareaClass } from "./../components/shared/ui";
 
-import { consumoInvalido, errosDeMes, useCalculadoraMulta, ManualRow } from "./../hooks/useCalculadoraMulta";
+import { consumoInvalido, errosDeMes, pendenciasDoLaudo, useCalculadoraMulta, ManualRow } from "./../hooks/useCalculadoraMulta";
 
 // ─── Subcomponentes (DRY) ────────────────────────────────────────────────────
 
@@ -59,8 +59,10 @@ function KpiCard({ title, value, subtitle, icon: Icon, theme }: KpiCardProps) {
   );
 }
 
-// Avisos do laudo: o que corrigir antes de gerar (PA-72) e laudo que não confere mais com as tabelas (PA-70).
-function AvisosLaudo({ problemas, desatualizado }: { problemas: string[]; desatualizado: boolean }) {
+// Avisos do laudo: o que corrigir antes de gerar (PA-72), laudo que não confere mais com as tabelas (PA-70)
+// e dados complementares que faltam no texto (PA-75).
+function AvisosLaudo({ problemas, desatualizado, texto }: { problemas: string[]; desatualizado: boolean; texto: string }) {
+  const faltam = pendenciasDoLaudo(texto);
   return (
     <>
       {problemas.length > 0 && (
@@ -73,9 +75,21 @@ function AvisosLaudo({ problemas, desatualizado }: { problemas: string[]; desatu
           <strong>Laudo desatualizado.</strong> Os dados da tela mudaram depois que ele foi gerado. Gere de novo para atualizar; o que você editou no texto será substituído.
         </Alert>
       )}
+      {faltam.length > 0 && (
+        <Alert tone="warning" className="mb-3">
+          <strong>Falta preencher no laudo:</strong> {faltam.join(", ")}. Preencha os dados complementares e gere de novo, ou complete no texto.
+        </Alert>
+      )}
     </>
   );
 }
+
+// Consumo irregular maior que o regular deixa o volume recuperado do mês negativo (PA-76).
+const volumeNegativo = (row: ManualRow) => {
+  const reg = lerNumero(row.consumption);
+  const irreg = lerNumero(row.irregularConsumption);
+  return reg !== null && irreg !== null && irreg > reg;
+};
 
 // ─── Componente Principal ────────────────────────────────────────────────────
 
@@ -228,6 +242,11 @@ export function CalculadoraMulta() {
                         <AlertCircle size={12} /> Corrija: {erroMes}. Use MM/AAAA, um mês por linha.
                       </div>
                     )}
+                    {volumeNegativo(row) && (
+                      <div className="mt-1 flex items-center gap-1.5 text-xs text-warning px-1">
+                        <AlertCircle size={12} /> Consumo irregular maior que o regular: o volume recuperado deste mês fica negativo. Confira os valores.
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -267,7 +286,8 @@ export function CalculadoraMulta() {
 
   const renderResultSection = (title: string, results: typeof waterResults, isSewage: boolean) => {
     const qtdMeses = results.calcRows.length;
-    const textoMeses = qtdMeses === 1 ? "1 mês" : `${qtdMeses} meses`;
+    const textoMeses = qtdMeses === 1 ? "No mês de irregularidade apurado" : `Nos ${qtdMeses} meses de irregularidade apurados`;
+    const subtituloDiferenca = results.grandDiff > 0 ? "a cobrar do cliente" : results.grandDiff < 0 ? "cobrado a mais do cliente" : "sem diferença";
 
     if (qtdMeses === 0) return null;
 
@@ -352,13 +372,13 @@ export function CalculadoraMulta() {
             <KpiCard title="Vol. Recuperado" value={`${String(results.totalM3).replace(".", ",")} m³`} subtitle="diferença (reg. - irreg.)" icon={Droplets} theme="default" />
             <KpiCard title="Valor Correto" value={fmtBRL(results.grandCorrect)} subtitle="soma dos valores corretos" icon={Calculator} theme="blue" />
             <KpiCard title="Cobrado" value={fmtBRL(results.grandCharged)} subtitle="soma dos valores errados" icon={AlertCircle} theme="red" />
-            <KpiCard title="Diferença a Lançar" value={fmtBRL(Math.abs(results.grandDiff))} subtitle={results.grandDiff >= 0 ? "a cobrar do cliente" : "cobrado a mais do cliente"} icon={ClipboardList} theme={results.grandDiff >= 0 ? "emerald" : "red"} />
+            <KpiCard title="Diferença a Lançar" value={fmtBRL(Math.abs(results.grandDiff))} subtitle={subtituloDiferenca} icon={ClipboardList} theme={results.grandDiff >= 0 ? "emerald" : "red"} />
           </div>
 
           <div className="bg-gray-50 border border-gray-200 rounded-md px-4 py-3 flex items-start gap-2">
             <Info size={15} className="text-ink-muted mt-0.5 flex-shrink-0" />
             <p className="text-sm text-ink-body leading-relaxed">
-              <strong>Resumo:</strong> Nos {textoMeses} de irregularidade apurados, o valor correto total seria de <strong>{fmtBRL(results.grandCorrect)}</strong>, porém foi cobrado apenas <strong>{fmtBRL(results.grandCharged)}</strong>. A diferença financeira de <strong>{fmtBRL(Math.abs(results.grandDiff))}</strong> representa o ajuste a ser lançado referente ao volume recuperado de <strong>{String(results.totalM3).replace(".", ",")} m³</strong>.
+              <strong>Resumo:</strong> {textoMeses}, o valor correto total seria de <strong>{fmtBRL(results.grandCorrect)}</strong>, porém foi cobrado apenas <strong>{fmtBRL(results.grandCharged)}</strong>. A diferença financeira de <strong>{fmtBRL(Math.abs(results.grandDiff))}</strong> representa o ajuste a ser lançado referente ao volume recuperado de <strong>{String(results.totalM3).replace(".", ",")} m³</strong>.
             </p>
           </div>
         </div>
@@ -408,11 +428,11 @@ export function CalculadoraMulta() {
                     <input value={aiNumber} onChange={(e) => setAiNumber(e.target.value.replace(/\D/g, ""))} placeholder="Ex: 14036735" className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Data de Retirada (Corte)</label>
+                    <label className={labelClass}>Data da retirada da irregularidade</label>
                     <DatePicker value={removalDate} onChange={setRemovalDate} placeholder="DD/MM/AAAA" />
                   </div>
                   <div>
-                    <label className={labelClass}>Consumo base (m³)</label>
+                    <label className={labelClass}>Maior consumo após a regularização (m³)</label>
                     <input
                       value={baseConsumption}
                       onChange={(e) => setBaseConsumption(e.target.value)}
@@ -424,7 +444,7 @@ export function CalculadoraMulta() {
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Mês de Referência</label>
+                    <label className={labelClass}>Mês de referência desse consumo</label>
                     <MonthYearPicker value={postRegRef} onChange={setPostRegRef} placeholder="MM/AAAA" size="md" />
                   </div>
                 </div>
@@ -451,7 +471,7 @@ export function CalculadoraMulta() {
                       </Button>
                     </div>
                   </div>
-                  <AvisosLaudo problemas={waterProblemas} desatualizado={isWaterDesatualizado} />
+                  <AvisosLaudo problemas={waterProblemas} desatualizado={isWaterDesatualizado} texto={waterReportText} />
                   <textarea value={waterReportText} onChange={(e) => setWaterReportText(e.target.value)} placeholder={waterRows.length === 0 ? "Adicione meses na tabela de Água e clique em [Gerar]..." : "O texto da Água aparecerá aqui."} rows={12} className={`${textareaClass} px-4 py-3 bg-gray-50 focus:bg-white font-mono text-[13px] resize-none`} spellCheck={false} />
                 </div>
 
@@ -467,7 +487,7 @@ export function CalculadoraMulta() {
                       </Button>
                     </div>
                   </div>
-                  <AvisosLaudo problemas={sewageProblemas} desatualizado={isSewageDesatualizado} />
+                  <AvisosLaudo problemas={sewageProblemas} desatualizado={isSewageDesatualizado} texto={sewageReportText} />
                   <textarea value={sewageReportText} onChange={(e) => setSewageReportText(e.target.value)} placeholder={sewageRows.length === 0 ? "Adicione meses na tabela de Esgoto e clique em [Gerar]..." : "O texto do Esgoto aparecerá aqui."} rows={12} className={`${textareaClass} px-4 py-3 bg-gray-50 focus:bg-white font-mono text-[13px] resize-none`} spellCheck={false} />
                 </div>
               </div>
