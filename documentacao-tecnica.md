@@ -283,7 +283,7 @@ Os tipos `GerarNotificacaoPayload`, `ExportarDocumentoPayload` e `ExportarParece
 
 ### 6.2. `notificacoes.ts`
 
-Biblioteca de **24 códigos de infração** (`INFRACTION_CODES`), cada um com `code`, `title`, `category`, `clauseMulta` e `clauseMultaCP`. É a **fonte única dos códigos** do sistema: o Retorno de Defesa usa os mesmos códigos, títulos e categorias (seção 6.3). O tipo `CodigoInfracao` lista os 24 códigos; para incluir um código, acrescente-o em `CodigoInfracao`, em `INFRACTION_CODES` e o texto da defesa em `TEXTOS_DEFESA` (`defesas.ts`). O build acusa erro se o texto da defesa faltar.
+Biblioteca de **24 códigos de infração** (`INFRACTION_CODES`), cada um com `code`, `title`, `category`, `clauseMulta` e `clauseMultaCP`. É a **fonte única dos códigos** do sistema: o Retorno de Defesa usa os mesmos códigos, títulos e categorias (seção 6.3). O tipo `CodigoInfracao` lista os 24 códigos; para incluir um código, acrescente-o em `CodigoInfracao`, em `INFRACTION_CODES` e o texto da defesa em `TEXTOS_DEFESA` (`defesas.ts`). O build não confere tipos, então não avisa se o texto da defesa faltar: teste o código novo nas duas telas.
 
 - `clauseMulta`: descrição do fato, dispositivo legal (quase todos no Art. 144 da Resolução 019/2019) e penalidade de multa.
 - `clauseMultaCP`: a mesma cláusula acrescida da **padronização obrigatória** da ligação em 90 dias úteis (Art. 144, § 3º), com a advertência de multa adicional por não padronização.
