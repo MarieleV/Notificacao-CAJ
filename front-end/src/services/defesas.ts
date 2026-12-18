@@ -3,7 +3,7 @@
 // Fonte única dos códigos (PA-10): a lista de códigos, os títulos e as categorias vêm
 // de INFRACTION_CODES (notificacoes.ts), a mesma do Redigir Notificação. Aqui fica só o
 // texto da defesa de cada código. Todo código do Redator precisa ter um texto aqui: se
-// faltar, o TypeScript acusa erro no build (Record<CodigoInfracao, string>).
+// faltar, o build não avisa, porque não confere tipos. Teste o código novo na tela.
 //
 // O modelo "Prazo" (prorrogação de padronização) não é um código de infração e aparece
 // no fim da lista.
