@@ -380,6 +380,9 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setFaturaQuitada("fatura_quitada")} aria-pressed={faturaQuitada === "fatura_quitada"} className={`h-9 px-4 text-xs font-semibold rounded-md transition-colors border ${faturaQuitada === "fatura_quitada" ? "bg-warning text-white border-warning" : "bg-white text-warning border-warning-line hover:bg-white/60"}`}>Fatura Quitada</button>
             <button type="button" onClick={() => setFaturaQuitada("fatura_nao_quitada")} aria-pressed={faturaQuitada === "fatura_nao_quitada"} className={`h-9 px-4 text-xs font-semibold rounded-md transition-colors border ${faturaQuitada === "fatura_nao_quitada" ? "bg-warning text-white border-warning" : "bg-white text-warning border-warning-line hover:bg-white/60"}`}>Não Quitada</button>
+            {decisao === "parcial" && (
+              <button type="button" onClick={() => setFaturaQuitada("fatura_pendente")} aria-pressed={faturaQuitada === "fatura_pendente"} className={`h-9 px-4 text-xs font-semibold rounded-md transition-colors border ${faturaQuitada === "fatura_pendente" ? "bg-warning text-white border-warning" : "bg-white text-warning border-warning-line hover:bg-white/60"}`}>Fatura Pendente</button>
+            )}
           </div>
         </div>
       )}
