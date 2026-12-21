@@ -4,7 +4,7 @@ import {
   MessageSquare, Eraser, AlertTriangle
 } from "lucide-react";
 
-import { get60BusinessDaysFromToday } from "../utils/dates";
+import { avisoForaDaFaixaDeFeriados } from "../utils/dates";
 import { formatName } from "../utils/masks";
 
 import { DatePicker } from "../components/shared/DatePicker";
@@ -235,6 +235,7 @@ function Sessao2TipoInfracao({ state }: { state: ProcessoState }) {
                 <option value="hd">Hidrômetro danificado</option>
                 <option value="bypass">By-pass/Derivação Clandestina</option>
                 <option value="clandestina">Ligação Clandestina</option>
+                <option value="termo_prorrogacao">Termo de Prorrogação de Prazo</option>
               </>
             ) : (
               <>
@@ -289,7 +290,9 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
     showSessao3, numSessao3, hasDecisaoButtons, decisao, handleDecisaoChange, deferirMotivo,
     setDeferirMotivo, setFatoNovoStatus, fatoNovoStatus, faturaQuitada, setFaturaQuitada, perguntaFaturaQuitada,
     hasDefesaToggle, historicoDefesa, setHistoricoDefesa,
-    tipoCaso, foiMultado, setFoiMultado
+    tipoCaso, foiMultado, setFoiMultado,
+    isTermo, prazoTermo, setPrazoTermo, novoPrazoTermo, isNovoPrazoTermoVencido, isNovoPrazoTermoForaDosFeriados,
+    dataRecebimentoAR, setDataRecebimentoAR
   } = state;
 
   if (!showSessao3) return null;
@@ -297,18 +300,18 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
   return (
     <SectionBlock number={numSessao3} title={hasDecisaoButtons ? "Veredicto Final e Conclusão" : "Análise de Defesa"} description={hasDecisaoButtons ? "Defina o posicionamento formal de mérito da CAJ frente ao recurso" : "Informe se houve apresentação de defesa prévia pelo cliente"} className="animate-fadeIn">
       {hasDecisaoButtons && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className={`grid grid-cols-1 gap-4 ${isTermo ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
           <div className="flex flex-col gap-2">
             <button type="button" aria-pressed={decisao === "deferir"} onClick={() => handleDecisaoChange("deferir")} className={`h-full p-4 rounded-[10px] border-2 text-left transition-colors ${decisao === "deferir" ? "border-success bg-success-soft text-ink" : "border-gray-200 bg-white hover:border-gray-400"}`}>
               <div className="flex items-center gap-2 mb-1">
                 <FileCheck className={decisao === "deferir" ? "text-success" : "text-gray-400"} size={20} />
                 <span className="font-semibold text-sm">1. Deferir</span>
               </div>
-              <p className="text-xs text-ink-muted leading-relaxed">Cancela as penalidades. Padronização realizada cfe protocolo.</p>
+              <p className="text-xs text-ink-muted leading-relaxed">{isTermo ? "Concede mais prazo para padronizar a ligação de água." : "Cancela as penalidades. Padronização realizada cfe protocolo."}</p>
             </button>
           </div>
 
-          <div className="flex flex-col gap-2">
+          {!isTermo && <div className="flex flex-col gap-2">
             <button type="button" aria-pressed={decisao === "parcial"} onClick={() => handleDecisaoChange("parcial")} className={`h-full p-4 rounded-[10px] border-2 text-left transition-colors ${decisao === "parcial" ? "border-warning bg-warning-soft text-ink" : "border-gray-200 bg-white hover:border-gray-400"}`}>
               <div className="flex items-center gap-2 mb-1">
                 <Clock className={decisao === "parcial" ? "text-warning" : "text-gray-400"} size={20} />
@@ -316,21 +319,21 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
               </div>
               <p className="text-xs text-ink-muted leading-relaxed">Retira as multas atuais mas concede prorrogação de 60 dias úteis.</p>
             </button>
-          </div>
+          </div>}
 
           <div className="flex flex-col gap-2">
             <button type="button" aria-pressed={decisao === "indeferir"} onClick={() => handleDecisaoChange("indeferir")} className={`h-full p-4 rounded-[10px] border-2 text-left transition-colors ${decisao === "indeferir" ? "border-danger bg-danger-soft text-ink" : "border-gray-200 bg-white hover:border-gray-400"}`}>
               <div className="flex items-center gap-2 mb-1">
                 <FileX className={decisao === "indeferir" ? "text-danger" : "text-gray-400"} size={20} />
-                <span className="font-semibold text-sm">3. Indeferir</span>
+                <span className="font-semibold text-sm">{isTermo ? "2" : "3"}. Indeferir</span>
               </div>
-              <p className="text-xs text-ink-muted leading-relaxed">Mantém integralmente as penalidades e orienta o parcelamento.</p>
+              <p className="text-xs text-ink-muted leading-relaxed">{isTermo ? "Nega o pedido e mantém o prazo do Auto de Infração." : "Mantém integralmente as penalidades e orienta o parcelamento."}</p>
             </button>
           </div>
         </div>
       )}
 
-      {hasDecisaoButtons && decisao === "deferir" && tipoCaso !== "corte_cavalete" && (
+      {hasDecisaoButtons && decisao === "deferir" && tipoCaso !== "corte_cavalete" && !isTermo && (
         <div className="mt-4 p-4 border border-success-line bg-success-soft rounded-md animate-slideUp">
           <label className="text-sm font-semibold text-success mb-2 block">Motivo do Deferimento</label>
           <div className="flex flex-wrap gap-2">
@@ -372,6 +375,33 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
               </button>
             </div>
          </div>
+      )}
+
+      {isTermo && decisao === "deferir" && (
+        <div className="mt-4 p-4 border border-success-line bg-success-soft rounded-md animate-slideUp">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Data Recebimento A.I. (AR)</label>
+              <DatePicker value={dataRecebimentoAR} onChange={setDataRecebimentoAR} placeholder="DD/MM/AAAA" />
+            </div>
+            <div>
+              <span className={labelClass}>Prorrogar por mais</span>
+              <div className="flex flex-wrap gap-2">
+                {([30, 60, 90] as const).map((dias) => (
+                  <button key={dias} type="button" onClick={() => setPrazoTermo(dias)} aria-pressed={prazoTermo === dias} className={`h-10 px-4 text-xs font-semibold rounded-md transition-colors border ${prazoTermo === dias ? "bg-success text-white border-success" : "bg-white text-success border-success-line hover:bg-white/60"}`}>{dias} dias úteis</button>
+                ))}
+              </div>
+            </div>
+          </div>
+          {novoPrazoTermo && (
+            <div role="status" className="mt-4 pt-4 border-t border-success-line">
+              <p className="text-sm font-semibold text-success">Novo prazo vence em: {novoPrazoTermo}</p>
+              <p className="text-xs text-ink-body">Recebimento do A.I. + 90 dias úteis do prazo inicial + {prazoTermo} dias úteis.</p>
+              {isNovoPrazoTermoVencido && <p className="mt-1 text-xs font-semibold text-warning">Atenção: esta data já passou. Confira a data de recebimento e os dias concedidos.</p>}
+              {isNovoPrazoTermoForaDosFeriados && <p className="mt-1 text-xs font-semibold text-warning">{avisoForaDaFaixaDeFeriados()}</p>}
+            </div>
+          )}
+        </div>
       )}
 
       {perguntaFaturaQuitada && (
@@ -423,7 +453,7 @@ function Sessao3Veredicto({ state }: { state: ProcessoState }) {
 
 function Sessao4Variaveis({ state }: { state: ProcessoState }) {
   const {
-    numSessao4, showDataGeracaoAI, dataGeracaoAI, setDataGeracaoAI, showMesesSemAcesso,
+    showSessao4, numSessao4, showDataGeracaoAI, dataGeracaoAI, setDataGeracaoAI, showMesesSemAcesso,
     mesesSemAcesso, setMesesSemAcesso, showDataConstatacao, dataConstatacaoInfracao,
     setDataConstatacaoInfracao, showProtServico, protServico, setProtServico, showRecebedorAR,
     recebedorCorreios, setRecebedorCorreios, showDataRecebimentoAR, dataRecebimentoAR,
@@ -434,6 +464,8 @@ function Sessao4Variaveis({ state }: { state: ProcessoState }) {
     setProtIndeferimento,
     showTipoRecebimentoAI, tipoRecebimentoAI, setTipoRecebimentoAI
   } = state;
+
+  if (!showSessao4) return null;
 
   return (
     <SectionBlock number={numSessao4} title="Variáveis e Datas da Irregularidade" description="Apenas os campos pertinentes a esta infração estão sendo exibidos abaixo">
@@ -615,7 +647,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
     guiaSansysOpen, setGuiaSansysOpen, canalResposta, setCanalResposta, clienteEmail, setClienteEmail,
     clienteTelefone, setClienteTelefone, aplicaIN83, setAplicaIN83, faturaAlterada, setFaturaAlterada,
     temRestituicao, setRestituicaoGuia, perguntaFaturaQuitada, tipoIndeferido, setTipoIndeferido, statusMulta426, setStatusMulta426,
-    numProcesso, resultado, mantemPenalidade, isProrrogacao, numAutoInfracao, protContatoAtivo, setProtContatoAtivo, morador, generatedText,
+    numProcesso, resultado, mantemPenalidade, isProrrogacao, isTermo, prazoGuia, numAutoInfracao, protContatoAtivo, setProtContatoAtivo, morador, generatedText,
     tipoCaso, stripBoldMarkers, getParte2Text, getParte1Text
   } = state;
 
@@ -702,7 +734,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
                 {perguntaFaturaQuitada && <p className={hintClass}>Conforme a resposta em “A fatura foi quitada?”, na seção 3.</p>}
               </div>
             )}
-            {resultado === "indeferir" && !mantemPenalidade && (
+            {resultado === "indeferir" && !mantemPenalidade && !isTermo && (
               <div>
                 <label className={`${labelClass} !text-danger`}>Motivo Indeferimento</label>
                 <select value={tipoIndeferido} onChange={(e) => setTipoIndeferido(e.target.value)} className={`${inputClass} cursor-pointer !bg-danger-soft !border-danger-line focus:!border-danger focus:!ring-danger/15`}>
@@ -715,7 +747,7 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
             <div>
               <label className={labelClass}>Status (Para Cód 426)</label>
               <div className="relative w-full">
-                <select value={isProrrogacao ? "notificacao" : statusMulta426} disabled={isProrrogacao} onChange={(e) => setStatusMulta426(e.target.value)} className={`${inputClass} pr-9 appearance-none cursor-pointer`}>
+                <select value={isProrrogacao || isTermo ? "notificacao" : statusMulta426} disabled={isProrrogacao || isTermo} onChange={(e) => setStatusMulta426(e.target.value)} className={`${inputClass} pr-9 appearance-none cursor-pointer`}>
                   <option value="aplicada">Multa Aplicada</option>
                   <option value="notificacao">Em processo de notificação</option>
                 </select>
@@ -785,14 +817,14 @@ function GuiaSansys({ state }: { state: ProcessoState }) {
               </div>
             </div>
 
-            {tipoCaso !== "la_cadastral" && resultado !== "deferir" && !mantemPenalidade && (
+            {tipoCaso !== "la_cadastral" && resultado !== "deferir" && !mantemPenalidade && !(isTermo && resultado !== "prorrogacao") && (
               <div className="bg-white border border-gray-200 rounded-md overflow-hidden">
                 <div className="bg-gray-50 px-4 h-10 border-b border-gray-200 flex items-center justify-between">
                   <span className="text-sm font-semibold text-ink">Geração cód. 426 – Prorrogação de prazo</span>
                 </div>
                 <div className="p-4 space-y-3">
                   <p className="text-xs text-warning leading-relaxed"><strong>Atenção:</strong> Para processos menores que 90 dias, atrasar a data e hora para ser próximo a data de reanálise do processo pelo fiscal interno.</p>
-                  <EditableCopyBlock defaultText={`Solicitante: Recurso Prot ${numProcesso || "[PROCESSO]"}\nDescrição:\nCliente notificado${statusMulta426 === "aplicada" && !isProrrogacao ? " e multado" : ""}, apresentou recurso ref. A.I. ${numAutoInfracao || "[A.I.]"}.\nNovo prazo para padronização vence em: ${get60BusinessDaysFromToday()}.`} />
+                  <EditableCopyBlock defaultText={`Solicitante: Recurso Prot ${numProcesso || "[PROCESSO]"}\nDescrição:\nCliente notificado${statusMulta426 === "aplicada" && !isProrrogacao && !isTermo ? " e multado" : ""}, apresentou recurso ref. A.I. ${numAutoInfracao || "[A.I.]"}.\nNovo prazo para padronização vence em: ${prazoGuia}.`} />
                   <div className="px-3 py-2 bg-brand-soft border border-brand-line rounded-md flex items-center gap-2">
                     <Info size={14} className="text-brand flex-shrink-0" />
                     <span className="text-xs font-medium text-brand">Não esquecer de notificar o analista do auto de infração.</span>
