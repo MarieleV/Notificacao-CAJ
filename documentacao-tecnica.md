@@ -305,7 +305,8 @@ Cada template começa por `Defesa A.I. nº {DEFESA_AI}`, cita o dispositivo apli
 Só tipos que regem o fluxo da Ouvidoria:
 
 - `DecisaoType`: `deferir`, `indeferir`, `parcial` ou `null`.
-- `TipoCasoType`: `leitura`, `servico`, `corte_cavalete`, `hd`, `bypass`, `clandestina`, `la_padronizada`, `la_cadastral`, `prorrogacao`.
+- `TipoCasoType`: `leitura`, `servico`, `corte_cavalete`, `hd`, `bypass`, `clandestina`, `la_padronizada`, `la_cadastral`, `prorrogacao`, `termo_prorrogacao`.
+- `PrazoTermoType`: `30`, `60` ou `90` (dias úteis concedidos no termo de prorrogação).
 - `DefesaType`: `com_defesa` ou `sem_defesa`.
 
 ## 7. Utilitários do front-end (`src/utils`)
@@ -610,9 +611,9 @@ Quando uma matrícula aparece em várias linhas, vale, na planilha do cliente, a
 O cabeçalho tem a Calculadora de Dias Úteis e o botão Limpar. A tela tem cinco blocos, com a numeração ajustada conforme o caso.
 
 1. **Dados Globais da Manifestação:** morador (nome padronizado por `formatName`), matrícula, tipo de manifestação, nº do processo, nº do Auto de Infração, funcionário (busca por nome ou matrícula), data de emissão da fatura e data da manifestação. Com as duas datas, a tela avisa se o recurso está dentro ou fora do prazo de 30 dias úteis, ou se a manifestação é anterior à fatura.
-2. **Tipo de Infração (Objeto):** alterna **Recurso** e **Não é recurso** e escolhe o enquadramento (leitura, serviço, corte, hidrômetro, by-pass, clandestina, LA padronizada, LA cadastral, prorrogação). Para serviço, escolhe-se impedimento voluntário ou involuntário; para corte, cavalete ou ramal. Com a origem **Ouvidoria CAJ** e **Recurso** marcado, os pareceres de leitura, serviço (voluntário e involuntário) e violação de corte usam o mesmo texto do Recurso; só o cabeçalho muda para “À Ouvidoria / Protocolo / Morador cadastrado / Matrícula”.
-3. **Veredicto Final e Conclusão** (ou **Análise de Defesa**): botões **Deferir**, **Deferir Parcialmente** e **Indeferir**, com perguntas de apoio conforme a escolha (motivo do deferimento, fato novo, fatura quitada, houve defesa prévia, foi multado). Em LA padronizada, atualização cadastral e prorrogação, este bloco não aparece, porque os textos não citam defesa prévia.
-4. **Variáveis e Datas da Irregularidade:** mostra apenas os campos que o template escolhido usa (datas de geração do AI, constatação, recebimento do AR, aplicação da sanção, decisão anterior; meses sem acesso; protocolo do serviço; recebedor; referência da fatura; dados da defesa prévia).
+2. **Tipo de Infração (Objeto):** alterna **Recurso** e **Não é recurso** e escolhe o enquadramento (leitura, serviço, corte, hidrômetro, by-pass, clandestina, LA padronizada, LA cadastral, prorrogação, termo de prorrogação). Para serviço, escolhe-se impedimento voluntário ou involuntário; para corte, cavalete ou ramal. Com a origem **Ouvidoria CAJ** e **Recurso** marcado, os pareceres de leitura, serviço (voluntário e involuntário) e violação de corte usam o mesmo texto do Recurso; só o cabeçalho muda para “À Ouvidoria / Protocolo / Morador cadastrado / Matrícula”.
+3. **Veredicto Final e Conclusão** (ou **Análise de Defesa**): botões **Deferir**, **Deferir Parcialmente** e **Indeferir**, com perguntas de apoio conforme a escolha (motivo do deferimento, fato novo, fatura quitada, houve defesa prévia, foi multado). Em LA padronizada, atualização cadastral e prorrogação, este bloco não aparece, porque os textos não citam defesa prévia. No **Termo de Prorrogação de Prazo** há só **Deferir** e **Indeferir**; ao deferir, a tela pede a data de recebimento do A.I. e os dias concedidos (30, 60 ou 90 dias úteis) e mostra o novo prazo, com aviso se ele já passou.
+4. **Variáveis e Datas da Irregularidade:** mostra apenas os campos que o template escolhido usa (datas de geração do AI, constatação, recebimento do AR, aplicação da sanção, decisão anterior; meses sem acesso; protocolo do serviço; recebedor; referência da fatura; dados da defesa prévia). No termo de prorrogação, este bloco não aparece.
 5. **Revisão e Exportação:** gera o parecer (campos obrigatórios: matrícula, nº do processo e, quando houver botões de decisão, a decisão e as perguntas de apoio; o que falta é listado abaixo do botão), mostra a pré-visualização editável e exporta em PDF ou Word.
 
 O painel recolhível **Tratativas de Resposta – Guia Sansys** orienta o pós-decisão. O operador informa canal de resposta (e-mail, telefone ou ambos), contatos, se aplica a IN 83/2025, se a fatura foi alterada, se há restituição de multa e o tipo de indeferimento, e o painel mostra, em blocos editáveis e copiáveis (`EditableCopyBlock`): o texto de encerramento no Sansys (cód. 3773), a geração do cód. 426 (prorrogação de prazo, com o status da multa), a alteração de fatura (cód. 10024/10082, com vencimento da nova fatura 20 dias úteis após a decisão), o e-mail de resposta ao cliente e a abertura do cód. 1073 para contato ativo (cód. 1170). Há também lembretes de anexos (PDF do parecer em todos os casos; PDF da fatura corrigida nos retornos por telefone).
@@ -625,7 +626,7 @@ Tabela com nome, login, perfil (etiqueta **Admin** ou **Usuário**) e status (**
 
 ### 13.1. Como o parecer é montado
 
-`handleGenerateParecer` escolhe o template pela combinação **é recurso? × tipo de caso × decisão**, preenche as variáveis e substitui campos vazios por marcadores como `[DATA GERAÇÃO AI]`, para o operador completar. Nos casos com botões de decisão (leitura, serviço e corte), a decisão começa vazia e o operador precisa escolhê-la. Nos demais casos ela assume “deferir” automaticamente; para o guia Sansys vale `resultado`, que trata hidrômetro, by-pass e clandestina como indeferimento e a prorrogação à parte (PA-32 e PA-33). Em deferimento parcial, o texto termina com o lembrete em vermelho `<adicionar fato novo ao processo>`.
+`handleGenerateParecer` escolhe o template pela combinação **é recurso? × tipo de caso × decisão**, preenche as variáveis e substitui campos vazios por marcadores como `[DATA GERAÇÃO AI]`, para o operador completar. Nos casos com botões de decisão (leitura, serviço, corte e termo de prorrogação), a decisão começa vazia e o operador precisa escolhê-la. Nos demais casos ela assume “deferir” automaticamente; para o guia Sansys vale `resultado`, que trata hidrômetro, by-pass e clandestina como indeferimento e a prorrogação à parte (PA-32 e PA-33). Em deferimento parcial, o texto termina com o lembrete em vermelho `<adicionar fato novo ao processo>`.
 
 Trechos que exigem julgamento humano são marcados com `[EDIÇÃO PECULIAR]` ou com texto entre colchetes e devem ser revisados antes da assinatura.
 
@@ -642,8 +643,9 @@ Trechos que exigem julgamento humano são marcados com `[EDIÇÃO PECULIAR]` ou 
 | `la_padronizada` | – | Cliente padronizou e pede cancelamento das multas |
 | `la_cadastral` | – | Cliente atualizou o cadastro e pede cancelamento da multa |
 | `prorrogacao` | – | Cliente pede prazo para padronizar, antes da sanção |
+| `termo_prorrogacao` | – | Recurso que pede mais prazo para padronizar; termo curto de deferimento ou indeferimento |
 
-As opções do campo **Qual foi o fato gerador?** dependem da resposta a **É recurso?**. Com **Sim**: leitura, serviço, corte, hd, by-pass e clandestina. Com **Não**: leitura, serviço, LA padronizada, LA cadastral e prorrogação. Violação de corte só existe para recurso, porque não há template para “Não é recurso”. Ao trocar a resposta, o tipo volta para leitura. Se a sessão tiver guardado “Não é recurso” com corte, a tela também volta para leitura.
+As opções do campo **Qual foi o fato gerador?** dependem da resposta a **É recurso?**. Com **Sim**: leitura, serviço, corte, hd, by-pass, clandestina e termo de prorrogação. Com **Não**: leitura, serviço, LA padronizada, LA cadastral e prorrogação. Violação de corte só existe para recurso, porque não há template para “Não é recurso”. Ao trocar a resposta, o tipo volta para leitura. Se a sessão tiver guardado “Não é recurso” com corte, a tela também volta para leitura.
 
 ### 13.3. Template por situação
 
@@ -657,10 +659,12 @@ As opções do campo **Qual foi o fato gerador?** dependem da resposta a **É re
 | **Recurso**, corte, **parcial** | Confirma a violação do corte (com imagens), retira só a multa de não padronização (multado: fatura corrigida; se quitada, restituição dessa multa; se pendente, não cita fatura) e prorroga o prazo por 60 dias úteis |
 | **Recurso**, corte, **indeferir** | Ratifica a decisão anterior e mantém a sanção; orienta parcelamento por e-mail |
 | **Recurso**, hd, by-pass ou clandestina | Texto único de manutenção das penalidades, com campos de veredicto a completar |
+| **Recurso**, termo de prorrogação, **deferir** | Termo curto: objeto, decisão e prorrogação de 30, 60 ou 90 dias úteis além dos 90 iniciais, com a data do novo prazo |
+| **Recurso**, termo de prorrogação, **indeferir** | Termo curto: objeto e decisão |
 | **Não é recurso**, leitura ou serviço | Parecer à Ouvidoria em cinco partes (I – Dos Fatos a V – Conclusão), com versão de revisão (deferir ou parcial) e de ratificação (indeferir) |
 | **Não é recurso**, LA padronizada, LA cadastral ou prorrogação | Textos curtos (cancelamento de multa ou nova prorrogação de 60 dias úteis, contados da data da decisão) |
 
-Se houve defesa prévia (exceto em LA padronizada, LA cadastral e prorrogação, que não a citam), a tela pede data e protocolo da defesa e do indeferimento, e o texto inclui o parágrafo padrão com a citação do Art. 144.
+Se houve defesa prévia (exceto em LA padronizada, LA cadastral, prorrogação e termo de prorrogação, que não a citam), a tela pede data e protocolo da defesa e do indeferimento, e o texto inclui o parágrafo padrão com a citação do Art. 144.
 
 ## 14. Prazos e regras de negócio
 
@@ -673,6 +677,7 @@ Todos os prazos são em **dias úteis** (sem sábados, domingos, feriados e emen
 | Atualização cadastral | 15 dias úteis | Código 20013 |
 | Revisão da fatura pela IN 83/2025 | 30 dias úteis a partir da emissão da fatura | Aviso de prazo e texto de indeferimento da Ouvidoria |
 | Prorrogação da padronização | 60 dias úteis a partir de hoje | Pareceres de deferimento parcial e prorrogação (`get60BusinessDaysFromToday`) |
+| Termo de prorrogação | Recebimento do A.I. + 90 dias úteis + 30, 60 ou 90 dias úteis | Termo deferido e guia Sansys (`novoPrazoTermo`) |
 | Vencimento da nova fatura | 20 dias úteis após a decisão | Guia Sansys |
 | Análises (Controle) | Conforme o código: 426, 90; 427, 15; 1010 e 3769, 1 dia útil; 20000 a 20003, 15 dias **corridos** (seção 12.4) | Análises Pendentes |
 

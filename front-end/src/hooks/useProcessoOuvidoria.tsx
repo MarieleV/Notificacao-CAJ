@@ -1,10 +1,10 @@
 // front-end/src/hooks/useProcessoOuvidoria.ts
 import { useState, useRef, useEffect } from "react";
 import { useSessionStorage } from "./useSessionStorage";
-import { calculateEndDate, getBusinessDaysDifference, get60BusinessDaysFromToday, parseFullDate } from "../utils/dates";
+import { calculateEndDate, getBusinessDaysDifference, get60BusinessDaysFromToday, parseFullDate, foraDaFaixaDeFeriados } from "../utils/dates";
 import { formatName } from "../utils/masks";
 import { useFuncionarios } from "./useFuncionarios";
-import { DecisaoType, TipoCasoType, DefesaType } from "../services/ouvidoria";
+import { DecisaoType, TipoCasoType, DefesaType, PrazoTermoType } from "../services/ouvidoria";
 import { exportarParecerPDF, exportarParecerWord } from "../services/api";
 
 // Marcadores de revisão que saem em vermelho. É a mesma lista usada no Word e no PDF
@@ -12,6 +12,9 @@ import { exportarParecerPDF, exportarParecerWord } from "../services/api";
 const RED_MARKERS = ["[EDIÇÃO PECULIAR]", "<adicionar fato novo ao processo>",
   "[CONFIRMAR SE O PEDIDO ESTÁ NO PRAZO]",
   "[PEDIDO DENTRO DO PRAZO: COMPLETAR O MOTIVO DO INDEFERIMENTO]"];
+// Termo de prorrogação: prazo que o Auto de Infração dá para padronizar e os dias que podem ser somados, em dias úteis.
+const PRAZO_INICIAL_AI = 90;
+const EXTENSO_PRAZO_TERMO: Record<PrazoTermoType, string> = { 30: "trinta", 60: "sessenta", 90: "noventa" };
 const isRedMarker = (part: string) => RED_MARKERS.includes(part);
 
 export function useProcessoOuvidoria() {
@@ -58,6 +61,8 @@ export function useProcessoOuvidoria() {
   const [fatoNovoStatus, setFatoNovoStatus] = useSessionStorage<"notificado" | "multado" | null>("ouv_fatoNovoStatus", null);
   const [faturaQuitada, setFaturaQuitada] = useSessionStorage<"fatura_quitada" | "fatura_nao_quitada" | "fatura_pendente" | null>("ouv_faturaQuitada", null);
   
+  const [prazoTermo, setPrazoTermo] = useSessionStorage<PrazoTermoType | null>("ouv_prazoTermo", null);
+
   // --- VARIÁVEIS DOS TEMPLATES ---
   const [dataGeracaoAI, setDataGeracaoAI] = useSessionStorage("ouv_dataGeracaoAI", "");
   const [mesesSemAcesso, setMesesSemAcesso] = useSessionStorage("ouv_mesesSemAcesso", "");
@@ -132,12 +137,15 @@ export function useProcessoOuvidoria() {
   const isCadastral = tipoCaso === "la_cadastral";
   const isProrrogacao = tipoCaso === "prorrogacao";
 
+  // Termo de prorrogação (recurso): só tem os textos de deferimento e de indeferimento do pedido.
+  const isTermo = tipoCaso === "termo_prorrogacao";
+
   const isSimples = isPadronizada || isCadastral || isProrrogacao;
 
   // Resultado do parecer para o guia Sansys. Nos casos sem botões de decisão, `decisao` fica "deferir",
   // mas o parecer de hidrômetro, by-pass e clandestina mantém a multa (PA-32) e o de prorrogação só dá prazo (PA-33).
   const mantemPenalidade = isHd || isBypass || isClandestina;
-  const resultado: DecisaoType | "prorrogacao" = mantemPenalidade ? "indeferir" : isProrrogacao ? "prorrogacao" : decisao;
+  const resultado: DecisaoType | "prorrogacao" = mantemPenalidade ? "indeferir" : isProrrogacao || (isTermo && decisao === "deferir") ? "prorrogacao" : decisao;
   
   const isRecursoLSTC = isRecurso && (isLeitura || isServico || isCorte);
   const isFatoNovo = isRecursoLSTC && decisao === "deferir" && deferirMotivo === "fato_novo";
@@ -145,14 +153,17 @@ export function useProcessoOuvidoria() {
   const isIndeferir = isRecursoLSTC && decisao === "indeferir";
 
   // Corte agora tem botões de decisão
-  const hasDecisaoButtons = isLeitura || isServico || isCorte;
-  // LA Padronizada, Atualização Cadastral e Prorrogação: o texto não cita defesa prévia.
-  const hasDefesaToggle = !isSimples;
+  const hasDecisaoButtons = isLeitura || isServico || isCorte || isTermo;
+  // LA Padronizada, Atualização Cadastral, Prorrogação e Termo de Prorrogação: o texto não cita defesa prévia.
+  const hasDefesaToggle = !isSimples && !isTermo;
   const showSessao3 = hasDecisaoButtons || hasDefesaToggle;
+
+  // A única data do termo, a de recebimento do A.I., é pedida junto com a decisão, na seção 3.
+  const showSessao4 = !isTermo;
 
   const numSessao3 = showSessao3 ? 3 : undefined;
   const numSessao4 = showSessao3 ? 4 : 3;
-  const numSessao5 = showSessao3 ? 5 : 4;
+  const numSessao5 = showSessao3 && showSessao4 ? 5 : 4;
 
   // Atualização das visibilidades para incluir isCorte
   const showDataGeracaoAI = !isSimples && (!isRecursoLSTC || isFatoNovo || isIndeferir || isCorte);
@@ -178,7 +189,7 @@ export function useProcessoOuvidoria() {
   
   const showTipoRecebimentoAI = isFatoNovo || isParcial || (isIndeferir && (isServico || isLeitura)) || isSimples || isCorte || isHd || isBypass || isClandestina || (!isRecurso && (isLeitura || isServico));
 
-  const isDeferirIncomplete = hasDecisaoButtons && decisao === "deferir" && (!deferirMotivo || (deferirMotivo === "fato_novo" && !fatoNovoStatus));
+  const isDeferirIncomplete = hasDecisaoButtons && !isTermo && decisao === "deferir" && (!deferirMotivo || (deferirMotivo === "fato_novo" && !fatoNovoStatus));
 
   // Pareceres de recurso que retiram multa já lançada em fatura têm versão de restituição: a resposta de
   // "A fatura foi quitada?" vale para o parecer e para o guia Sansys (PA-40 e PA-50). Nos de "não é recurso"
@@ -190,14 +201,26 @@ export function useProcessoOuvidoria() {
     (isRecursoLSTC && decisao === "deferir" && (isCorte ? isCorteMultado : deferirMotivo === "la_padronizada"));
   const temRestituicao = perguntaFaturaQuitada ? faturaQuitada === "fatura_quitada" : restituicaoGuia;
 
+  // Termo deferido: conta do recebimento do A.I. o prazo inicial mais os dias concedidos.
+  const isTermoDeferido = isTermo && decisao === "deferir";
+  const recebimentoAI = parseFullDate(dataRecebimentoAR);
+  const novoPrazoTermo = isTermoDeferido && prazoTermo ? calculateEndDate(dataRecebimentoAR, PRAZO_INICIAL_AI + prazoTermo) : "";
+  const fimNovoPrazoTermo = parseFullDate(novoPrazoTermo);
+  const isNovoPrazoTermoVencido = !!fimNovoPrazoTermo && fimNovoPrazoTermo < new Date(new Date().setHours(0, 0, 0, 0));
+  const isNovoPrazoTermoForaDosFeriados = !!fimNovoPrazoTermo && foraDaFaixaDeFeriados(recebimentoAI, fimNovoPrazoTermo);
+  // Prazo citado no guia Sansys: o do termo ou, nos demais casos, 60 dias úteis a partir de hoje.
+  const prazoGuia = isTermoDeferido ? novoPrazoTermo || "[NOVO PRAZO]" : get60BusinessDaysFromToday();
+
   // O que ainda falta para emitir a minuta; a tela mostra esta lista abaixo do botão (PA-47).
   const pendenciasParecer = [
     !matricula && "Matrícula",
     !numProcesso && "Nº do Processo / Manifesto",
-    hasDecisaoButtons && !decisao && "Decisão (deferir, deferir parcialmente ou indeferir)",
+    hasDecisaoButtons && !decisao && (isTermo ? "Decisão (deferir ou indeferir)" : "Decisão (deferir, deferir parcialmente ou indeferir)"),
     isDeferirIncomplete && !deferirMotivo && (isCorte ? "Se houve solicitação para padronização" : "Motivo do deferimento"),
     isDeferirIncomplete && !!deferirMotivo && "Status do cliente",
     perguntaFaturaQuitada && !faturaQuitada && "Se a fatura foi quitada",
+    isTermoDeferido && !recebimentoAI && "Data Recebimento A.I. (AR)",
+    isTermoDeferido && !prazoTermo && "Dias de prorrogação",
   ].filter((item): item is string => !!item);
 
   // --- FUNÇÕES E HANDLERS ---
@@ -206,9 +229,10 @@ export function useProcessoOuvidoria() {
     setDeferirMotivo(null);
     setFatoNovoStatus(null);
     setFaturaQuitada(null);
+    setPrazoTermo(null);
     setTipoCorte("cavalete");
 
-    if (val === "leitura" || val === "servico" || val === "corte_cavalete") {
+    if (val === "leitura" || val === "servico" || val === "corte_cavalete" || val === "termo_prorrogacao") {
       setDecisao(null); 
     } else {
       setDecisao("deferir"); 
@@ -231,7 +255,7 @@ export function useProcessoOuvidoria() {
   };
 
   const getParte2Text = (withRestituicao = true) => {
-    const prazoStr = get60BusinessDaysFromToday();
+    const prazoStr = prazoGuia;
     const fat = faturaReferencia || "[FATURA]";
     
     if (resultado === "prorrogacao") return `Prorrogado prazo da padronização até ${prazoStr}.`;
@@ -252,6 +276,7 @@ export function useProcessoOuvidoria() {
       return t;
     }
     if (resultado === "indeferir") {
+      if (isTermo) return "Pedido de prorrogação de prazo indeferido.";
       if (mantemPenalidade) return `Processo Indeferido. FAT ${fat} inalterada.`;
       if (tipoIndeferido === "in83_aceite") return `Processo Indeferido. Caso cliente aceite padronizar a ligação de água, pode solicitar prazo para a execução e revisão da fatura em atendimento a IN 83/2025. Nova solicitação expira em ${prazoStr}. FAT ${fat} inalterada.`;
       if (tipoIndeferido === "in83_expirado") return `Processo Indeferido. Prazo para padronização conforme IN 83/2025 expirado. FAT ${fat} inalterada.`;
@@ -517,6 +542,11 @@ export function useProcessoOuvidoria() {
         }
         
         tpl = `À Ouvidoria,\n**Recurso protocolo ${tplProc}**\nObjeto: Multa por Ligação clandestina de água e Revisão do faturamento de água.\n**Morador: ${tplMorador}**\n**Matrícula:** ${tplMatricula}\n\nO que ensejou a manifestação do cliente foi a aplicação de multas referentes à Ligação clandestina de água, conforme Auto de Infração nº ${tplAI} gerado em ${tplGeracao}.\nDispositivo legal infringido: Artigo 144, inciso VII da Resolução 019/2019 - ARIS. Data da constatação: ${tplConstatacao}. Protocolo: ${tplProtServico}. Constatado pela Fiscalização. Penalidade prevista: Multa por ligação clandestina de água.\nCaso, após a retirada da irregularidade, a matrícula tenha variação positiva de consumo, poderá haver a Revisão do faturamento de água e esgoto: ARIS - Resolução 19/2019.\nO Auto de Infração foi entregue, no endereço do imóvel, pelos ${tipoRecebimentoAI} e recebido por ${tplRecebedor} em ${tplRecebimentoAR}.\n${textDefesa}, pois, segundo a Resolução 19/2019 ARIS, no Art. 144: Constitui infração a prática decorrente da ação ou omissão do usuário, relativa ao seguinte fato:\n\n**VII -** Ligação clandestina de água e esgoto.\nVEREDICTO (ANALISAR CFE MANIFESTAÇÃO) A partir da manifestação do cliente, analisada a matrícula, constatamos que [ANALISE OS FATOS E COMPLETE]\n\nDECIDIMOS:\nRATIFICAR a decisão proferida em ${tplDecisaoAnterior}, MANTENDO as penalidades. A fatura com a multa não será alterada. Eventual solicitação de parcelamento do débito poderá ser realizada por meio do endereço eletrônico: **atendimento@aguasdejoinville.com.br**`;
+      } else if (tipoCaso === "termo_prorrogacao") {
+        const textoDecisao = isTermoDeferido && prazoTermo
+          ? `**02. DECISÃO:** Pedido de prorrogação deferido.\n\n**03. PRORROGAÇÃO:** Considerando o prazo inicialmente estipulado no auto de infração (${PRAZO_INICIAL_AI} dias úteis), concedemos mais **${prazoTermo} (${EXTENSO_PRAZO_TERMO[prazoTermo]}) dias úteis**.\n**Novo prazo vence em: ${novoPrazoTermo}.**`
+          : `**02. DECISÃO:** Pedido de prorrogação indeferido.`;
+        tpl = `**Recurso protocolo ${tplProc}**\n**Morador cadastrado:** ${tplMorador}\n**Matrícula:** ${tplMatricula}\n\n**01. OBJETO:** Solicitação de prorrogação de prazo para padronização de ligação de água referente ao AI nº ${tplAI}\n\n${textoDecisao}`;
       }
     } 
 
@@ -672,6 +702,7 @@ export function useProcessoOuvidoria() {
     setDeferirMotivo(null);
     setFatoNovoStatus(null);
     setFaturaQuitada(null);
+    setPrazoTermo(null);
     setDataGeracaoAI("");
     setMesesSemAcesso("");
     setDataConstatacaoInfracao("");
@@ -724,8 +755,9 @@ export function useProcessoOuvidoria() {
     tipoIndeferido, setTipoIndeferido, protContatoAtivo, setProtContatoAtivo, faturaAlterada, setFaturaAlterada,
     calcPrazo, setCalcPrazo, calcCustomPrazo, setCalcCustomPrazo, calcDataInicial, setCalcDataInicial, calcDataFinal,
     diasUteisDif, isForaDoPrazo, isDentroDoPrazo, isDatasInvertidas, filteredFuncionarios, funcionarioSelecionado, erroFuncionarios,
-    isLeitura, isServico, isCorte, isHd, isBypass, isClandestina, isPadronizada, isCadastral, isProrrogacao,
-    showSessao3, hasDecisaoButtons, hasDefesaToggle, numSessao3, numSessao4, numSessao5,
+    isLeitura, isServico, isCorte, isHd, isBypass, isClandestina, isPadronizada, isCadastral, isProrrogacao, isTermo,
+    prazoTermo, setPrazoTermo, novoPrazoTermo, isNovoPrazoTermoVencido, isNovoPrazoTermoForaDosFeriados, prazoGuia,
+    showSessao3, showSessao4, hasDecisaoButtons, hasDefesaToggle, numSessao3, numSessao4, numSessao5,
     showDataGeracaoAI, showMesesSemAcesso, showDataConstatacao, showProtServico, showRecebedorAR,
     showDataRecebimentoAR, showDataAplicacaoSancao, showDataDecisaoAnterior, showFaturaReferencia,
     showDefesaCampos, showTipoRecebimentoAI,
